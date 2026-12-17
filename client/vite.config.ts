@@ -1,0 +1,79 @@
+import { fileURLToPath, URL } from 'node:url'
+import vue from '@vitejs/plugin-vue'
+import { visualizer } from 'rollup-plugin-visualizer'
+import UnoCSS from 'unocss/vite'
+import { defineConfig } from 'vite'
+import viteCompression from 'vite-plugin-compression'
+import { seedBadges } from './vite.seed-badges'
+
+const serverTarget = `http://localhost:${process.env.VITE_SERVER_PORT || '3007'}`
+
+// https://vitejs.dev/config/
+export default defineConfig({
+  plugins: [
+    vue(),
+    seedBadges(),
+    UnoCSS() as any,
+    viteCompression({
+      verbose: true,
+      disable: false,
+      threshold: 10240,
+      algorithm: 'gzip',
+      ext: '.gz',
+    }),
+    visualizer({
+      open: false,
+      gzipSize: true,
+      brotliSize: true,
+    }),
+  ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('vue') || id.includes('pinia') || id.includes('vue-router') || id.includes('@vueuse')) {
+              return 'vendor-vue'
+            }
+            if (id.includes('axios')) {
+              return 'vendor-axios'
+            }
+            // Split other large dependencies if needed
+            if (id.includes('echarts') || id.includes('zrender')) {
+              return 'vendor-echarts'
+            }
+            // Default vendor chunk
+            return 'vendor'
+          }
+        },
+      },
+    },
+    chunkSizeWarningLimit: 1000,
+  },
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  server: {
+    proxy: {
+      '/socket.io': {
+        target: serverTarget,
+        changeOrigin: true,
+        ws: true,
+      },
+      '/api': {
+        target: serverTarget,
+        changeOrigin: true,
+      },
+      '/game-config': {
+        target: serverTarget,
+        changeOrigin: true,
+      },
+      '/mengka-nt': {
+        target: serverTarget,
+        changeOrigin: true,
+      },
+    },
+  },
+})

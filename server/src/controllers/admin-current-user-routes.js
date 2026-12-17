@@ -1,0 +1,79 @@
+function requireCurrentUser(req, res) {
+  const currentUser = req.currentUser;
+  if (!currentUser) {
+    res.status(401).json({ ok: false, error: "未登录" });
+    return null;
+  }
+  return currentUser;
+}
+
+function registerAdminCurrentUserRoutes({
+  app,
+  attachLocalUser,
+  store,
+}) {
+  app.post(
+    "/api/user/wxlogin-config",
+    attachLocalUser,
+    (req, res) => {
+      try {
+        const currentUser = requireCurrentUser(req, res);
+        if (!currentUser) return;
+
+        const config = store.setGlobalWxConfig(req.body || {});
+        res.json({ ok: true, config });
+      } catch (error) {
+        res.status(500).json({ ok: false, error: error.message });
+      }
+    },
+  );
+
+  app.get("/api/user/wxlogin-config", attachLocalUser, (req, res) => {
+    try {
+      const currentUser = requireCurrentUser(req, res);
+      if (!currentUser) return;
+
+      const config = store.getGlobalWxConfig();
+      res.json({
+        ok: true,
+        config: {
+          enabled: config.enabled !== false,
+          autoAddAccount: config.autoAddAccount !== false,
+        },
+      });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post("/api/user/device-protocol", attachLocalUser, (req, res) => {
+    try {
+      const currentUser = requireCurrentUser(req, res);
+      if (!currentUser) return;
+
+      const config = store.setUserDeviceProtocol(
+        req.body || {},
+        currentUser.username,
+      );
+      res.json({ ok: true, config });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.get("/api/user/device-protocol", attachLocalUser, (req, res) => {
+    try {
+      const currentUser = requireCurrentUser(req, res);
+      if (!currentUser) return;
+
+      res.json({
+        ok: true,
+        config: store.getUserDeviceProtocol(currentUser.username),
+      });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+}
+
+module.exports = { registerAdminCurrentUserRoutes };
