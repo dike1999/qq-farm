@@ -103,14 +103,15 @@ function appIconPath() {
     : path.resolve(__dirname, '..', 'client', 'public', 'icon.png')
 }
 
+function dockIconPath() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'client', 'dist', 'icon-mac.png')
+    : path.resolve(__dirname, '..', 'client', 'public', 'icon-mac.png')
+}
+
 function resolveDataDir() {
   if (process.env.FARM_DATA_DIR) return path.resolve(process.env.FARM_DATA_DIR)
   return app.isPackaged ? path.join(app.getPath('userData'), 'data') : undefined
-}
-
-function serverLogDir() {
-  const dataDir = resolveDataDir() || path.resolve(__dirname, '..', 'server', 'data')
-  return path.join(dataDir, 'logs')
 }
 
 function delay(ms: number) {
@@ -296,9 +297,6 @@ function refreshTrayMenu() {
       enabled: Boolean(serverUrl),
       click: () => { if (serverUrl) void shell.openExternal(serverUrl) },
     },
-    { label: '打开外壳日志', click: () => void shell.openPath(app.getPath('logs')) },
-    { label: '打开服务日志', click: () => void shell.openPath(serverLogDir()) },
-    { type: 'separator' },
     {
       label: '退出',
       click: () => {
@@ -388,7 +386,7 @@ async function boot() {
   cleanupDesktopLogs()
   logDesktop('info', 'desktop boot', { packaged: app.isPackaged, version: app.getVersion() })
   if (process.platform === 'darwin') {
-    const dockImage = nativeImage.createFromPath(appIconPath())
+    const dockImage = nativeImage.createFromPath(dockIconPath())
     if (!dockImage.isEmpty()) app.dock?.setIcon(dockImage)
   }
   createTray()
