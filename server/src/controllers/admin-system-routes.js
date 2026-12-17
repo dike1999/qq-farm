@@ -4,10 +4,34 @@ function registerAdminSystemRoutes({
   logger,
   attachLocalUser,
   requireDangerConfirmation,
+  purgeLogFiles,
   getDefaultSystemConfig,
   getRuntimeConfig,
   updateRuntimeConfig,
 }) {
+  app.post(
+    "/api/admin/logs/purge",
+    attachLocalUser,
+    (req, res) => {
+      try {
+        if (!requireDangerConfirmation(req, res, "PURGE_LOGS")) return;
+        const result = purgeLogFiles();
+        logger.info("清理日志存储", {
+          admin: req.currentUser?.username || "",
+          removed: result.removed,
+          truncated: result.truncated,
+          desktopRemoved: result.desktopRemoved,
+          freedBytes: result.freedBytes,
+          failed: result.failed,
+          confirmation: "PURGE_LOGS",
+        });
+        res.json({ ok: true, data: result });
+      } catch (error) {
+        res.status(500).json({ ok: false, error: error.message });
+      }
+    },
+  );
+
   app.get(
     "/api/admin/system-config",
     attachLocalUser,

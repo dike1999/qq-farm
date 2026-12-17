@@ -166,6 +166,7 @@ async function startServer(port: number) {
     ELECTRON_RUN_AS_NODE: '1',
     ADMIN_PORT: String(port),
     FARM_RUNTIME_MODE: process.env.FARM_RUNTIME_MODE || 'thread',
+    FARM_DESKTOP_LOG_DIR: app.getPath('logs'),
   }
   const dataDir = resolveDataDir()
   if (dataDir) env.FARM_DATA_DIR = dataDir

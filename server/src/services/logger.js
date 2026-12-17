@@ -109,17 +109,109 @@ function sanitizeMeta(meta, depth = 0) {
 
 let fallbackLogDir = null;
 
-function ensureFallbackLogDir() {
-  if (fallbackLogDir) return fallbackLogDir;
-  const logDir = process.env.FARM_LOG_DIR
+function getLogDir() {
+  return process.env.FARM_LOG_DIR
     ? path.resolve(process.env.FARM_LOG_DIR)
     : path.join(ensureDataDir(), 'logs');
+}
+
+function ensureFallbackLogDir() {
+  if (fallbackLogDir) return fallbackLogDir;
+  const logDir = getLogDir();
   if (!fs.existsSync(logDir)) {
     fs.mkdirSync(logDir, { recursive: true });
   }
   startLogCleanup(logDir);
   fallbackLogDir = logDir;
   return fallbackLogDir;
+}
+
+// 进程内唯一的活动日志句柄：当前小时的两个文件不能用 unlink，截断即可。
+function activeLogFilenames(date = new Date()) {
+  return new Set([
+    buildHourlyLogFilename('combined', date),
+    buildHourlyLogFilename('error', date),
+  ]);
+}
+
+/**
+ * 清空日志存储：删除历史轮转文件，当前小时的活动文件截断为 0 字节。
+ * 只处理 combined-* / error-* 与 Electron 主进程的 desktop-*.log，
+ * 账号、自动化配置、审计标记与业务历史都不在清理范围内。
+ */
+function purgeLogFiles(logDir = getLogDir(), options = {}) {
+  const result = {
+    dir: logDir,
+    removed: 0,
+    truncated: 0,
+    desktopRemoved: 0,
+    freedBytes: 0,
+    failed: 0,
+  };
+  const active = activeLogFilenames(options.activeDate || new Date());
+
+  function purgeFile(filePath, name) {
+    let size = 0;
+    try {
+      size = fs.statSync(filePath).size;
+    } catch {}
+    if (!active.has(name)) {
+      try {
+        fs.unlinkSync(filePath);
+        result.removed += 1;
+        result.freedBytes += size;
+        return;
+      } catch {}
+    }
+    try {
+      fs.truncateSync(filePath, 0);
+      result.truncated += 1;
+      result.freedBytes += size;
+    } catch {
+      result.failed += 1;
+    }
+  }
+
+  try {
+    if (fs.existsSync(logDir)) {
+      for (const entry of fs.readdirSync(logDir, { withFileTypes: true })) {
+        if (!entry.isFile() || !ROTATED_LOG_RE.test(entry.name)) continue;
+        purgeFile(path.join(logDir, entry.name), entry.name);
+      }
+    }
+  } catch {
+    result.failed += 1;
+  }
+
+  // Electron 主进程日志在 app.getPath('logs')，由主进程通过环境变量传进来；
+  // 源码模式单独跑 server 时没有该变量，跳过。
+  const desktopLogDir = options.desktopLogDir || process.env.FARM_DESKTOP_LOG_DIR;
+  if (desktopLogDir) {
+    try {
+      const dir = path.resolve(desktopLogDir);
+      if (fs.existsSync(dir)) {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (!entry.isFile() || !/^desktop-\d{4}-\d{2}-\d{2}\.log$/.test(entry.name)) continue;
+          const filePath = path.join(dir, entry.name);
+          let size = 0;
+          try {
+            size = fs.statSync(filePath).size;
+          } catch {}
+          try {
+            fs.unlinkSync(filePath);
+            result.desktopRemoved += 1;
+            result.freedBytes += size;
+          } catch {
+            result.failed += 1;
+          }
+        }
+      }
+    } catch {
+      result.failed += 1;
+    }
+  }
+
+  return result;
 }
 
 /** 追加 fallback 日志到文件 */
@@ -175,9 +267,7 @@ function getRootLogger() {
   if (rootLogger) return rootLogger;
   if (!winston) { rootLogger = null; return rootLogger; }
 
-  const logDir = process.env.FARM_LOG_DIR
-    ? path.resolve(process.env.FARM_LOG_DIR)
-    : path.join(ensureDataDir(), 'logs');
+  const logDir = getLogDir();
   if (!fs.existsSync(logDir)) {
     fs.mkdirSync(logDir, { recursive: true });
   }
@@ -277,5 +367,7 @@ module.exports = {
   redactString,
   buildHourlyLogFilename,
   cleanupExpiredLogFiles,
+  getLogDir,
+  purgeLogFiles,
   LOG_RETENTION_MS
 };

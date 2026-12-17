@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DeviceProtocolCard from '@/components/settings/DeviceProtocolCard.vue'
+import StorageSettingsCard from '@/components/settings/StorageSettingsCard.vue'
 
 interface SelectOption<T = string | number> {
   label: string
@@ -19,6 +20,7 @@ interface DeviceProtocolConfig {
 defineProps<{
   deviceProtocolLoading: boolean
   deviceProtocolSaving: boolean
+  logPurging: boolean
   deviceProtocolPresetOptions: SelectOption[]
 }>()
 
@@ -28,6 +30,7 @@ const emit = defineEmits<{
   randomDeviceId: []
   randomImei: []
   saveDeviceProtocol: []
+  purgeLogs: []
 }>()
 
 const deviceProtocolForm = defineModel<DeviceProtocolConfig>('deviceProtocolForm', { required: true })
@@ -54,6 +57,7 @@ const selectedDevicePreset = defineModel<string>('selectedDevicePreset', { requi
         @save="emit('saveDeviceProtocol')"
       />
 
+      <StorageSettingsCard :purging="logPurging" @purge="emit('purgeLogs')" />
     </div>
   </div>
 </template>

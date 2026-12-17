@@ -26,7 +26,7 @@ const { getResourcePath } = require("../config/runtime-paths");
 const store = require("../models/store");
 const { addOrUpdateAccount, deleteAccount } = store;
 const { findAccountByRef } = require("../services/account-resolver");
-const { createModuleLogger } = require("../services/logger");
+const { createModuleLogger, purgeLogFiles } = require("../services/logger");
 const { createFeedbackMiddleware, registerAdminFeedbackRoutes } = require("./admin-feedback-routes");
 const { registerAdminRanchRoutes } = require("./admin-ranch-routes");
 const { createActivityReadCache } = require("./activity-read-cache");
@@ -393,6 +393,7 @@ function startAdminServer(dataProvider) {
     logger: adminLogger,
     attachLocalUser,
     requireDangerConfirmation,
+    purgeLogFiles,
     getDefaultSystemConfig,
     getRuntimeConfig,
     updateRuntimeConfig,

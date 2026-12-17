@@ -70,6 +70,46 @@ function showAlert(message: string, type: 'primary' | 'danger' = 'primary') {
   modalVisible.value = true
 }
 
+const showPurgeLogsConfirm = ref(false)
+const logPurging = ref(false)
+
+function openPurgeLogsConfirm() {
+  showPurgeLogsConfirm.value = true
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0)
+    return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
+}
+
+async function confirmPurgeLogs() {
+  if (logPurging.value)
+    return
+  showPurgeLogsConfirm.value = false
+  logPurging.value = true
+  try {
+    const { data } = await api.post('/api/admin/logs/purge', { confirmed: true })
+    if (!data?.ok)
+      throw new Error(data?.error || '清理失败')
+    const result = data.data || {}
+    showAlert(`日志已清理：删除 ${result.removed ?? 0} 个、清空 ${result.truncated ?? 0} 个运行日志，移除 ${result.desktopRemoved ?? 0} 个桌面日志，释放 ${formatBytes(Number(result.freedBytes) || 0)}`)
+  }
+  catch (e: any) {
+    showAlert(`清理日志失败: ${e?.message || '未知错误'}`, 'danger')
+  }
+  finally {
+    logPurging.value = false
+  }
+}
+
 const {
   deviceProtocolLoading,
   deviceProtocolSaving,
@@ -347,15 +387,29 @@ onMounted(async () => {
           v-model:selected-device-preset="selectedDevicePreset"
           :device-protocol-loading="deviceProtocolLoading"
           :device-protocol-saving="deviceProtocolSaving"
+          :log-purging="logPurging"
           :device-protocol-preset-options="deviceProtocolPresetOptions"
           @apply-device-preset="applyDevicePreset"
           @random-mac="fillRandomDeviceMac"
           @random-device-id="fillRandomDeviceId"
           @random-imei="fillRandomImei"
           @save-device-protocol="handleSaveDeviceProtocol"
+          @purge-logs="openPurgeLogsConfirm"
         />
       </div>
     </div>
+
+    <ConfirmModal
+      :show="showPurgeLogsConfirm"
+      title="清理日志"
+      message="将删除服务端与桌面端的运行日志文件，账号登录信息、自动化配置与历史记录不会受影响。确定继续吗？"
+      type="danger"
+      confirm-text="清理"
+      :loading="logPurging"
+      @confirm="confirmPurgeLogs"
+      @cancel="showPurgeLogsConfirm = false"
+      @close="showPurgeLogsConfirm = false"
+    />
 
     <ConfirmModal
       :show="modalVisible"

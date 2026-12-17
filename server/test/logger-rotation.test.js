@@ -8,7 +8,8 @@ const {
   LOG_RETENTION_MS,
   buildHourlyLogFilename,
   cleanupExpiredLogFiles,
-  createModuleLogger
+  createModuleLogger,
+  purgeLogFiles
 } = require('../src/services/logger');
 
 test('builds hourly log filenames in local time', () => {
@@ -40,6 +41,45 @@ test('removes only managed log files older than 72 hours', () => {
     assert.equal(fs.existsSync(unrelated), true);
   } finally {
     fs.rmSync(logDir, { recursive: true, force: true });
+  }
+});
+
+test('purge clears rotated logs, truncates the active hour and removes desktop logs', () => {
+  const logDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qq-farm-purge-'));
+  const desktopDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qq-farm-desktop-'));
+  const activeDate = new Date(2026, 6, 11, 15);
+  const activeCombined = buildHourlyLogFilename('combined', activeDate);
+  const activeError = buildHourlyLogFilename('error', activeDate);
+  const rotated = 'combined-2026-07-10-09.log';
+  const desktopLog = 'desktop-2026-07-10.log';
+
+  try {
+    fs.writeFileSync(path.join(logDir, activeCombined), 'x'.repeat(64));
+    fs.writeFileSync(path.join(logDir, activeError), 'y'.repeat(32));
+    fs.writeFileSync(path.join(logDir, rotated), 'z'.repeat(128));
+    fs.writeFileSync(path.join(logDir, 'custom.log'), 'keep');
+    fs.writeFileSync(path.join(logDir, '.combined-log-audit.json'), '{}');
+    fs.writeFileSync(path.join(desktopDir, desktopLog), 'd'.repeat(16));
+    fs.writeFileSync(path.join(desktopDir, 'notes.txt'), 'keep');
+
+    const result = purgeLogFiles(logDir, { desktopLogDir: desktopDir, activeDate });
+
+    assert.equal(result.removed, 1);
+    assert.equal(result.truncated, 2);
+    assert.equal(result.desktopRemoved, 1);
+    assert.equal(result.failed, 0);
+    assert.equal(result.freedBytes, 64 + 32 + 128 + 16);
+
+    assert.equal(fs.existsSync(path.join(logDir, rotated)), false);
+    assert.equal(fs.statSync(path.join(logDir, activeCombined)).size, 0);
+    assert.equal(fs.statSync(path.join(logDir, activeError)).size, 0);
+    assert.equal(fs.readFileSync(path.join(logDir, 'custom.log'), 'utf8'), 'keep');
+    assert.equal(fs.existsSync(path.join(logDir, '.combined-log-audit.json')), true);
+    assert.equal(fs.existsSync(path.join(desktopDir, desktopLog)), false);
+    assert.equal(fs.readFileSync(path.join(desktopDir, 'notes.txt'), 'utf8'), 'keep');
+  } finally {
+    fs.rmSync(logDir, { recursive: true, force: true });
+    fs.rmSync(desktopDir, { recursive: true, force: true });
   }
 });
 
