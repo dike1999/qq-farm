@@ -41,7 +41,7 @@
     ],
     "icon": "client/public/icon.icns",
     "category": "public.app-category.utilities",
-    "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
+    "artifactName": "qq-farm-${version}-mac-${arch}.${ext}"
   },
   "win": {
     "target": [
@@ -59,7 +59,7 @@
       }
     ],
     "icon": "client/public/icon.ico",
-    "artifactName": "${productName}-${version}-win-${arch}.${ext}"
+    "artifactName": "qq-farm-${version}-win-${arch}.${ext}"
   },
   "nsis": {
     "installerIcon": "client/public/icon.ico",
@@ -68,7 +68,7 @@
     "perMachine": false,
     "allowToChangeInstallationDirectory": true,
     "deleteAppDataOnUninstall": false,
-    "artifactName": "${productName}-${version}-win-${arch}-Setup.${ext}"
+    "artifactName": "qq-farm-${version}-win-${arch}-Setup.${ext}"
   },
   "linux": {
     "target": [

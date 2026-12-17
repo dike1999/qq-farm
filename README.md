@@ -1,5 +1,7 @@
 # QQ农场智能助手（Electron 桌面端）
 
+[![release](https://img.shields.io/github/v/release/dike1999/qq-farm)](https://github.com/dike1999/qq-farm/releases)
+
 Electron 壳负责启动本地 `server`、等待健康检查通过，再用窗口加载 `client` 页面。
 三块代码各司其职：
 
