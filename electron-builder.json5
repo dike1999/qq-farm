@@ -13,7 +13,7 @@
   ],
   "extraResources": [
     {
-      "from": "server",
+      "from": ".stage/server",
       "to": "server",
       "filter": [
         "**/*",

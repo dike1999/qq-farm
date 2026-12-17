@@ -12,9 +12,10 @@
     "dev:server": "npm --prefix server run dev",
     "build:client": "npm --prefix client run build",
     "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist-electron --out-extension:.js=.cjs --sourcemap",
+    "stage:server": "node scripts/stage-server.mjs",
     "watch:electron": "npm run build:electron -- --watch",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "npm run build:client && npm run build:electron && electron-builder",
+    "build": "npm run build:client && npm run build:electron && npm run stage:server && electron-builder",
     "dist": "npm run build"
   },
   "devDependencies": {

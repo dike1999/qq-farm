@@ -47,7 +47,7 @@ npm run build      # 前端构建 + Electron 构建 + electron-builder
 产物在 `release/<version>/`。打包时：
 
 - `dist-electron` 进 asar；
-- `server`（含 `node_modules`、`src`、`gameConfig`）与 `client/dist` 走 `extraResources`，
+- `server`（`scripts/stage-server.mjs` 生成的生产依赖副本，含 `src`、`gameConfig`）与 `client/dist` 走 `extraResources`，
   在应用内分别位于 `Resources/server` 与 `Resources/client/dist`；
 - `server/data`、`logs`、`test`、`docs` 不进入安装包。
 
