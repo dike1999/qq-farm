@@ -1,21 +1,44 @@
 // @see - https://www.electron.build/configuration/configuration
 {
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
-  "appId": "YourAppID",
+  "appId": "com.dike.qqfarm",
+  "productName": "QQ农场智能助手",
   "asar": true,
-  "productName": "YourAppName",
   "directories": {
     "output": "release/${version}"
   },
   "files": [
-    "dist",
-    "dist-electron"
+    "dist-electron/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "server",
+      "to": "server",
+      "filter": [
+        "**/*",
+        "!data/**",
+        "!logs/**",
+        "!test/**",
+        "!docs/**",
+        "!coverage/**",
+        "!share.txt",
+        "!*.log",
+        "!**/*.log",
+        "!**/.DS_Store"
+      ]
+    },
+    {
+      "from": "client/dist",
+      "to": "client/dist"
+    }
   ],
   "mac": {
     "target": [
       "dmg"
     ],
-    "artifactName": "${productName}-Mac-${version}-Installer.${ext}"
+    "icon": "client/public/icon.icns",
+    "category": "public.app-category.utilities",
+    "artifactName": "${productName}-Mac-${version}-${arch}.${ext}"
   },
   "win": {
     "target": [
@@ -26,6 +49,7 @@
         ]
       }
     ],
+    "icon": "client/public/icon.ico",
     "artifactName": "${productName}-Windows-${version}-Setup.${ext}"
   },
   "nsis": {
@@ -38,6 +62,7 @@
     "target": [
       "AppImage"
     ],
+    "icon": "client/public/icon.png",
     "artifactName": "${productName}-Linux-${version}.${ext}"
   }
 }
