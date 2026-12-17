@@ -1,8 +1,9 @@
 {
   "name": "qq-farm-desktop",
   "private": true,
-  "version": "2.3.93",
+  "version": "0.0.1",
   "description": "QQ农场智能助手桌面端（Electron 壳 + 本地 server + Vue client）",
+  "author": "dike",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "npm run build:electron && electron .",

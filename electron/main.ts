@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -6,12 +6,79 @@ import path from 'node:path'
 
 const DEFAULT_PORT = Number(process.env.ADMIN_PORT) || 3007
 const SERVER_START_TIMEOUT_MS = 60_000
+const DESKTOP_LOG_RETENTION_DAYS = 3
 
 let mainWindow: BrowserWindow | null = null
+let tray: Tray | null = null
 let serverProcess: ChildProcess | null = null
 let quitting = false
 let allowedOrigin = ''
+let serverUrl = ''
 let serverOutput: string[] = []
+
+app.setName('QQ农场智能助手')
+
+function desktopLogFile(date = new Date()) {
+  const key = [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+  return path.join(app.getPath('logs'), `desktop-${key}.log`)
+}
+
+function cleanupDesktopLogs() {
+  try {
+    const dir = app.getPath('logs')
+    const cutoff = Date.now() - DESKTOP_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000
+    for (const entry of fs.readdirSync(dir)) {
+      if (!/^desktop-\d{4}-\d{2}-\d{2}\.log$/.test(entry)) continue
+      const file = path.join(dir, entry)
+      if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file)
+    }
+  }
+  catch {}
+}
+
+function logDesktop(level: 'info' | 'warn' | 'error', message: string, meta?: unknown) {
+  const line = JSON.stringify({
+    ts: new Date().toISOString(),
+    level,
+    module: 'desktop',
+    message,
+    ...(meta === undefined ? {} : { meta }),
+  })
+  process.stdout.write(`${line  }\n`)
+  try {
+    fs.appendFileSync(desktopLogFile(), `${line  }\n`, 'utf8')
+  }
+  catch {}
+}
+
+function uiStateFile() {
+  return path.join(app.getPath('userData'), 'desktop-ui.json')
+}
+
+function readWindowBackground() {
+  try {
+    const value = JSON.parse(fs.readFileSync(uiStateFile(), 'utf8')) as { backgroundColor?: unknown }
+    const color = String(value.backgroundColor || '')
+    if (/^#[0-9a-f]{6}$/i.test(color)) return color
+  }
+  catch {}
+  return '#f4f7fb'
+}
+
+function saveWindowBackground(color: string) {
+  const normalized = String(color || '').trim()
+  if (!/^#[0-9a-f]{6}$/i.test(normalized)) return
+  if (normalized === readWindowBackground()) return
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true })
+    fs.writeFileSync(uiStateFile(), JSON.stringify({ backgroundColor: normalized }), 'utf8')
+  }
+  catch {}
+}
 
 function serverRoot() {
   return app.isPackaged
@@ -26,13 +93,24 @@ function clientDistRoot() {
 }
 
 function windowIcon() {
-  const icon = path.join(clientDistRoot(), 'icon.png')
+  const icon = appIconPath()
   return fs.existsSync(icon) ? icon : undefined
+}
+
+function appIconPath() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'client', 'dist', 'icon.png')
+    : path.resolve(__dirname, '..', 'client', 'public', 'icon.png')
 }
 
 function resolveDataDir() {
   if (process.env.FARM_DATA_DIR) return path.resolve(process.env.FARM_DATA_DIR)
   return app.isPackaged ? path.join(app.getPath('userData'), 'data') : undefined
+}
+
+function serverLogDir() {
+  const dataDir = resolveDataDir() || path.resolve(__dirname, '..', 'server', 'data')
+  return path.join(dataDir, 'logs')
 }
 
 function delay(ms: number) {
@@ -91,6 +169,7 @@ async function startServer(port: number) {
   const dataDir = resolveDataDir()
   if (dataDir) env.FARM_DATA_DIR = dataDir
 
+  logDesktop('info', 'starting local server', { entry, port, dataDir: dataDir || '(repo server/data)' })
   const child = spawn(process.execPath, [entry], {
     cwd: root,
     env,
@@ -98,18 +177,23 @@ async function startServer(port: number) {
     windowsHide: true,
   })
   serverProcess = child
+  logDesktop('info', 'server process spawned', { pid: child.pid, port })
   child.stdout?.on('data', recordServerOutput)
   child.stderr?.on('data', recordServerOutput)
   child.once('exit', (code, signal) => {
     if (quitting || serverProcess !== child) return
     serverProcess = null
+    logDesktop('error', 'server process exited unexpectedly', { code, signal })
     showFailure(`本地服务意外退出（code=${code ?? '-'} signal=${signal ?? '-'}）`, serverOutput.join(''))
   })
 
   const deadline = Date.now() + SERVER_START_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (child.exitCode !== null) break
-    if (await probeHealth(port)) return
+    if (await probeHealth(port)) {
+      logDesktop('info', 'server health check passed', { port })
+      return
+    }
     await delay(300)
   }
   throw new Error(serverOutput.join('').trim() || '本地服务启动超时')
@@ -124,6 +208,14 @@ function stopServer() {
     if (child.exitCode === null) child.kill('SIGKILL')
   }, 8000)
   timer.unref()
+}
+
+function killServerNow() {
+  const child = serverProcess
+  serverProcess = null
+  if (!child || child.exitCode !== null) return
+  try { child.kill('SIGKILL') }
+  catch {}
 }
 
 function escapeHtml(value: string) {
@@ -163,8 +255,76 @@ function showFailure(message: string, detail = '') {
     dialog.showErrorBox(message, detail)
     return
   }
+  if (process.platform === 'darwin') app.dock?.show()
   void mainWindow.loadURL(statusPage(message, detail))
   mainWindow.show()
+}
+
+function showWindow() {
+  if (process.platform === 'darwin') app.dock?.show()
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow()
+    if (serverUrl) void mainWindow?.loadURL(serverUrl)
+    refreshTrayMenu()
+    return
+  }
+  mainWindow.show()
+  mainWindow.focus()
+  refreshTrayMenu()
+}
+
+function hideWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  mainWindow.hide()
+  if (process.platform === 'darwin') app.dock?.hide()
+  refreshTrayMenu()
+}
+
+function isWindowVisible() {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible())
+}
+
+function refreshTrayMenu() {
+  if (!tray) return
+  const visible = isWindowVisible()
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '显示主界面', enabled: !visible, click: () => showWindow() },
+    { label: '隐藏窗口', enabled: visible, click: () => hideWindow() },
+    { type: 'separator' },
+    {
+      label: serverUrl ? `在浏览器打开（${new URL(serverUrl).host}）` : '在浏览器打开',
+      enabled: Boolean(serverUrl),
+      click: () => { if (serverUrl) void shell.openExternal(serverUrl) },
+    },
+    { label: '打开外壳日志', click: () => void shell.openPath(app.getPath('logs')) },
+    { label: '打开服务日志', click: () => void shell.openPath(serverLogDir()) },
+    { type: 'separator' },
+    {
+      label: '退出',
+      click: () => {
+        quitting = true
+        app.quit()
+      },
+    },
+  ]))
+}
+
+function createTray() {
+  if (tray) return
+  const iconPath = appIconPath()
+  let image = nativeImage.createFromPath(iconPath)
+  if (image.isEmpty()) {
+    logDesktop('warn', 'tray icon missing', { iconPath })
+    image = nativeImage.createEmpty()
+  }
+  else if (process.platform === 'darwin') {
+    image = image.resize({ width: 22, height: 22 })
+  }
+
+  tray = new Tray(image)
+  tray.setToolTip('QQ农场智能助手')
+  refreshTrayMenu()
+  logDesktop('info', 'tray created', { iconPath })
 }
 
 function createWindow() {
@@ -174,7 +334,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     show: false,
-    backgroundColor: '#0f1115',
+    backgroundColor: readWindowBackground(),
     title: 'QQ农场智能助手',
     icon: windowIcon(),
     webPreferences: {
@@ -186,7 +346,33 @@ function createWindow() {
   })
   if (process.platform !== 'darwin') mainWindow.setMenuBarVisibility(false)
   mainWindow.once('ready-to-show', () => mainWindow?.show())
-  mainWindow.on('closed', () => { mainWindow = null })
+  mainWindow.on('show', () => refreshTrayMenu())
+  mainWindow.on('hide', () => refreshTrayMenu())
+  mainWindow.on('closed', () => {
+    mainWindow = null
+    logDesktop('info', 'window closed')
+    if (!quitting && process.platform === 'darwin') app.dock?.hide()
+    refreshTrayMenu()
+  })
+  mainWindow.on('close', (event) => {
+    if (quitting) return
+    event.preventDefault()
+    hideWindow()
+    logDesktop('info', 'window hidden to tray')
+  })
+  mainWindow.webContents.on('did-finish-load', () => {
+    logDesktop('info', 'renderer loaded', { url: mainWindow?.webContents.getURL() })
+    if (!mainWindow) return
+    void mainWindow.webContents.executeJavaScript(
+      'getComputedStyle(document.documentElement).getPropertyValue("--theme-bg").trim()',
+    ).then((color) => {
+      if (typeof color === 'string') saveWindowBackground(color)
+    }).catch(() => {})
+  })
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    logDesktop('error', 'renderer load failed', { errorCode, errorDescription, validatedURL })
+    showFailure('页面加载失败', `${errorDescription}（${errorCode}）\n${validatedURL}`)
+  })
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)
     return { action: 'deny' }
@@ -196,10 +382,16 @@ function createWindow() {
     event.preventDefault()
     void shell.openExternal(url)
   })
-  void mainWindow.loadURL(statusPage('正在启动本地服务…'))
 }
 
 async function boot() {
+  cleanupDesktopLogs()
+  logDesktop('info', 'desktop boot', { packaged: app.isPackaged, version: app.getVersion() })
+  if (process.platform === 'darwin') {
+    const dockImage = nativeImage.createFromPath(appIconPath())
+    if (!dockImage.isEmpty()) app.dock?.setIcon(dockImage)
+  }
+  createTray()
   createWindow()
   try {
     if (!process.env.QQFARM_RENDERER_URL && !fs.existsSync(path.join(clientDistRoot(), 'index.html'))) {
@@ -211,31 +403,61 @@ async function boot() {
 
     const targetUrl = process.env.QQFARM_RENDERER_URL || `http://127.0.0.1:${port}`
     allowedOrigin = new URL(targetUrl).origin
+    serverUrl = targetUrl
+    refreshTrayMenu()
     await mainWindow?.loadURL(targetUrl)
+    logDesktop('info', 'renderer target opened', { url: targetUrl })
     mainWindow?.show()
     mainWindow?.focus()
   }
   catch (error) {
     stopServer()
     const message = error instanceof Error ? error.message : String(error)
+    logDesktop('error', 'desktop boot failed', { message })
     showFailure('本地服务启动失败', message)
   }
 }
+
+process.on('uncaughtException', (error) => {
+  logDesktop('error', 'uncaught exception', { message: error.message, stack: error.stack })
+})
+process.on('unhandledRejection', (reason) => {
+  logDesktop('error', 'unhandled rejection', { reason: String(reason) })
+})
+process.on('exit', () => killServerNow())
+process.once('SIGTERM', () => {
+  quitting = true
+  logDesktop('warn', 'received SIGTERM')
+  killServerNow()
+  process.exit(0)
+})
+process.once('SIGINT', () => {
+  quitting = true
+  logDesktop('warn', 'received SIGINT')
+  killServerNow()
+  process.exit(0)
+})
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 }
 else {
   app.on('second-instance', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.show()
-    mainWindow.focus()
+    if (mainWindow?.isMinimized()) mainWindow.restore()
+    showWindow()
   })
   app.on('before-quit', () => {
     quitting = true
+    logDesktop('info', 'app quitting')
     stopServer()
   })
-  app.on('window-all-closed', () => app.quit())
+  app.on('will-quit', () => {
+    tray?.destroy()
+    tray = null
+  })
+  app.on('window-all-closed', () => {
+    // 托盘常驻：窗口关闭只是隐藏，服务继续运行。
+  })
+  app.on('activate', () => showWindow())
   app.whenReady().then(boot)
 }

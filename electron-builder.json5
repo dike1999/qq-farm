@@ -4,6 +4,7 @@
   "appId": "com.dike.qqfarm",
   "productName": "QQ农场智能助手",
   "asar": true,
+  "afterPack": "scripts/after-pack.mjs",
   "directories": {
     "output": "release/${version}"
   },
@@ -33,12 +34,14 @@
     }
   ],
   "mac": {
+    "identity": null,
     "target": [
-      "dmg"
+      "dmg",
+      "zip"
     ],
     "icon": "client/public/icon.icns",
     "category": "public.app-category.utilities",
-    "artifactName": "${productName}-Mac-${version}-${arch}.${ext}"
+    "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
   },
   "win": {
     "target": [
@@ -47,16 +50,25 @@
         "arch": [
           "x64"
         ]
+      },
+      {
+        "target": "zip",
+        "arch": [
+          "x64"
+        ]
       }
     ],
     "icon": "client/public/icon.ico",
-    "artifactName": "${productName}-Windows-${version}-Setup.${ext}"
+    "artifactName": "${productName}-${version}-win-${arch}.${ext}"
   },
   "nsis": {
+    "installerIcon": "client/public/icon.ico",
+    "uninstallerIcon": "client/public/icon.ico",
     "oneClick": false,
     "perMachine": false,
     "allowToChangeInstallationDirectory": true,
-    "deleteAppDataOnUninstall": false
+    "deleteAppDataOnUninstall": false,
+    "artifactName": "${productName}-${version}-win-${arch}-Setup.${ext}"
   },
   "linux": {
     "target": [

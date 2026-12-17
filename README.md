@@ -53,9 +53,32 @@ npm run build      # 前端构建 + Electron 构建 + electron-builder
 
 打包后运行数据写入 `app.getPath('userData')/data`，可用 `FARM_DATA_DIR` 覆盖。
 
+## 发布流程（GitHub Actions）
+
+推送到 `v*` 标签会触发 [.github/workflows/release.yml](.github/workflows/release.yml)：
+
+1. `macos-latest` 构建 macOS arm64 的 dmg 与 zip（ad-hoc 签名，未公证）
+2. `windows-latest` 构建 Windows x64 的 NSIS 与 zip
+3. 两个平台都成功后创建 GitHub Release 并上传产物
+
+也可以手动 `workflow_dispatch` 只验证打包，不创建 Release。
+
+版本号从 `0.0.1` 开始，按补丁位递增：
+
+```bash
+npm version patch --no-git-tag-version
+git add package.json package-lock.json
+git commit -m "chore: release 0.0.2"
+git push
+git tag v0.0.2
+git push origin v0.0.2
+```
+
+只有在明确决定发版时才打 tag；不做跨大版本跳变。
+
 ## 运行时约定
 
 - Electron 使用自身二进制加 `ELECTRON_RUN_AS_NODE=1` 启动 `server/client.js`，不依赖系统 Node。
-- 端口从 `ADMIN_PORT`（默认 `3007`）开始向上探测，必要时自动顺延。
-- 窗口关闭即退出应用并结束本地服务；不支持两开（单实例锁）。
+- 固定端口 `ADMIN_PORT`（默认 `3007`），被占用时明确报错。
+- 关闭窗口隐藏到托盘，服务继续运行；托盘菜单「退出」才结束应用。不支持两开（单实例锁）。
 - 外部链接交给系统浏览器打开，应用内只允许加载本地服务地址。
