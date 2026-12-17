@@ -31,10 +31,7 @@ jobs:
           npm ci --prefix client
 
       - name: Build app
-        run: |
-          npm run build:client
-          npm run build:electron
-          npm run stage:server
+        run: npm run build:app
 
       - name: Package dmg and zip
         run: npx electron-builder --mac --publish never
@@ -70,10 +67,7 @@ jobs:
           npm ci --prefix client
 
       - name: Build app
-        run: |
-          npm run build:client
-          npm run build:electron
-          npm run stage:server
+        run: npm run build:app
 
       - name: Package NSIS installer and zip
         run: npx electron-builder --win --publish never
