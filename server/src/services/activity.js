@@ -3429,8 +3429,6 @@ void [
 ];
 
 module.exports = {
-  TRAVEL_PASS_ROOT_ACTIVITY_ID: require('./pet-travel-season').travelRoot,
-  TRAVEL_PASS_ACTIVITY_ID: require('./pet-travel-season').travelPass,
   ...bearActivity,
   ...seasonWishActivities,
   getBearActivity,

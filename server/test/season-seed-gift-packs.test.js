@@ -122,7 +122,7 @@ test('actual Bag image paths resolve to exact reviewed original gift-pack PNGs',
     assert.deepEqual(rows[0], { itemId: id, file, assetName: `gui/texture/icon/pack_${icon}/spriteFrame`, kind: 'item',
       sourceGrade: 'reviewed_public_client_snapshot', repositoryAlias: 'public-reference-2',
       sourceCommit: '5e7c027115ede6fc835bb69d7ad9a081a84c4133',
-      sourcePath: `server/src/gameConfig/seed_images_named/seed_images/${id}.png`, gitBlob: blob, sha256: sha, width: 100, height: 100 });
+      sourcePath: `core/src/gameConfig/seed_images_named/seed_images/${id}.png`, gitBlob: blob, sha256: sha, width: 100, height: 100 });
   }
 });
 

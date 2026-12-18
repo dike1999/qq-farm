@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
 import viteCompression from 'vite-plugin-compression'
 import { seedBadges } from './vite.seed-badges'
 
-const serverTarget = `http://localhost:${process.env.VITE_SERVER_PORT || '3007'}`
+const serverTarget = `http://127.0.0.1:${process.env.VITE_SERVER_PORT || '3007'}`
 
 // https://vitejs.dev/config/
 export default defineConfig({

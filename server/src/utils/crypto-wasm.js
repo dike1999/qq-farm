@@ -34,5 +34,4 @@ module.exports = {
     initWasm,
     generateToken,
     encryptBuffer,
-    encryptData: generateToken,
 };

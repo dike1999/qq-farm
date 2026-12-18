@@ -78,9 +78,9 @@ function setup(_t, n = 0) {
 }
 
 test('the activity registry recognizes both current nodes without treating visibility as permission', () => {
-  const activity = require('../src/services/activity');
-  assert.equal(activity.TRAVEL_PASS_ROOT_ACTIVITY_ID, base);
-  assert.equal(activity.TRAVEL_PASS_ACTIVITY_ID, season);
+  const travelSeason = require('../src/services/pet-travel-season');
+  assert.equal(travelSeason.travelRoot, base);
+  assert.equal(travelSeason.travelPass, season);
   const codec = type('SeasonList');
   const wire = codec.encode(codec.fromObject({ groups: [{ info: { id: base }, children: [
     { info: { id: season, group: base }, pass: { kind: 2, tiers: [{ id: 1, state: 2, free: [item()] }] } },

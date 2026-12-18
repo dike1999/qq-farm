@@ -481,9 +481,9 @@ function startAdminServer(dataProvider) {
   };
 
   const adminPort = CONFIG.adminPort || 3007;
-  server = app.listen(adminPort, "0.0.0.0", () => {
+  server = app.listen(adminPort, "127.0.0.1", () => {
     adminLogger.info("admin panel started", {
-      url: `http://localhost:${  adminPort}`,
+      url: `http://127.0.0.1:${  adminPort}`,
       port: adminPort,
     });
   });

@@ -141,12 +141,23 @@ function isPortFree(port: number) {
   })
 }
 
+function randomPort() {
+  return 20_000 + Math.floor(Math.random() * 20_000)
+}
+
 async function pickServerPort() {
-  if (await probeHealth(DEFAULT_PORT)) return { port: DEFAULT_PORT, reuse: true }
-  if (await isPortFree(DEFAULT_PORT)) return { port: DEFAULT_PORT, reuse: false }
-  throw new Error(
-    `端口 ${DEFAULT_PORT} 已被其他程序占用。请先结束占用进程，或设置 ADMIN_PORT 使用其他端口。`,
-  )
+  if (!app.isPackaged && await probeHealth(DEFAULT_PORT)) return { port: DEFAULT_PORT, reuse: true }
+  if (process.env.ADMIN_PORT || !app.isPackaged) {
+    if (await isPortFree(DEFAULT_PORT)) return { port: DEFAULT_PORT, reuse: false }
+    throw new Error(
+      `端口 ${DEFAULT_PORT} 已被其他程序占用。请先结束占用进程，或设置 ADMIN_PORT 使用其他端口。`,
+    )
+  }
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const port = randomPort()
+    if (await isPortFree(port)) return { port, reuse: false }
+  }
+  throw new Error('找不到可用的本地端口，请稍后重试。')
 }
 
 function recordServerOutput(chunk: Buffer) {
@@ -170,6 +181,7 @@ async function startServer(port: number) {
   }
   const dataDir = resolveDataDir()
   if (dataDir) env.FARM_DATA_DIR = dataDir
+  if (app.isPackaged) env.FARM_DESKTOP_PACKAGED = '1'
 
   logDesktop('info', 'starting local server', { entry, port, dataDir: dataDir || '(repo server/data)' })
   const child = spawn(process.execPath, [entry], {
@@ -293,11 +305,6 @@ function refreshTrayMenu() {
     { label: '显示主界面', enabled: !visible, click: () => showWindow() },
     { label: '隐藏窗口', enabled: visible, click: () => hideWindow() },
     { type: 'separator' },
-    {
-      label: serverUrl ? `在浏览器打开（${new URL(serverUrl).host}）` : '在浏览器打开',
-      enabled: Boolean(serverUrl),
-      click: () => { if (serverUrl) void shell.openExternal(serverUrl) },
-    },
     {
       label: '退出',
       click: () => {

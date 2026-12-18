@@ -430,6 +430,7 @@ function exitCodeForChild(child) {
 function routeApprovedRuntime(proc = process, options = {}) {
     if (proc.env.FARM_WORKER === '1') return false;
     if (proc.pkg) return false; // 打包可执行保持既有入口语义，不消费外部记录
+    if (proc.env.FARM_DESKTOP_PACKAGED === '1') return false;
     // 本模块位于 <仓库根>/server/src/runtime/：仓库根是三级上层。
     const repoRoot = options.repoRoot || path.resolve(__dirname, '..', '..', '..');
     const routing = resolveApprovedRuntimeRouting({ repoRoot, env: proc.env });
