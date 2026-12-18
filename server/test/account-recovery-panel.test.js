@@ -236,33 +236,19 @@ test('conditional delete skips active, recovering and unknown accounts without s
   assert.deepEqual(f.stopped, ['alpha']);
 });
 
-test('a role change revokes batch cleanup even on a previously visible owned account', async t => {
-  const f = fixture(t, [account('alpha')]);
-  const panel = await f.mount();
-  panel.click(/一键清理/);
-  await vue.nextTick();
-  f.currentUser.role = 'user';
-  const result = await f.deleteDirect('alpha', { ifStopped: '1' });
-  assert.equal(result.statusCode, 403);
-  assert.deepEqual(f.deleted, []);
-  assert.deepEqual(f.stopped, []);
-});
-
-test('account recovery exposes only live timing and state to its owner', async t => {
+test('account recovery exposes only live timing and state', async t => {
   const row = { ...account('alpha'), running: true, connected: true, recovery: waiting() };
   const f = fixture(t, [row, account('beta', 'other')]);
-  f.currentUser.role = 'user';
   const view = async () => (await f.getDirect()).body.data.accounts;
   const before = await view();
-  assert.equal(before.length, 1);
-  assert.equal(before[0].running, false);
-  assert.equal(before[0].connected, false);
-  assert.equal(before[0].recovery, undefined);
+  assert.equal(before.length, 2);
+  assert.equal(before.find(item => item.id === 'alpha').recovery, undefined);
   const real = waiting();
   f.recoveries.set('alpha', { ...real, reason: 'internal only', binding: 'internal only' });
-  const visible = await view();
-  assert.deepEqual(visible[0].recovery, real);
-  assert.equal(visible[0].running, undefined);
+  const visible = (await view()).find(item => item.id === 'alpha');
+  assert.deepEqual(visible.recovery, real);
+  assert.equal(visible.reason, undefined);
+  assert.equal(visible.binding, undefined);
   assert.equal(row.running, true);
 });
 

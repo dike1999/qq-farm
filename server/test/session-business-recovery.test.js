@@ -1,7 +1,7 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const { once, EventEmitter } = require('node:events');
 const vm = require('node:vm'); const { createRequire } = require('node:module');
-const prefix = path.resolve(os.tmpdir(), 'session-business-recovery-'); assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir()); const prefix = path.resolve(tempRoot, 'session-business-recovery-'); assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = temporary;
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const { createBusinessGate } = require('../src/runtime/business-gate');

@@ -1,6 +1,6 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
-const prefix = path.resolve(os.tmpdir(), 'session-timer-test-'); assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir()); const prefix = path.resolve(tempRoot, 'session-timer-test-'); assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = temporary;
 const { setBusinessGate } = require('../src/services/business-state'); const { createBusinessGate } = require('../src/runtime/business-gate');
 const { createSessionScheduler, pauseSessionSchedulers, resumeSessionSchedulers, captureSessionSchedulers, restoreSessionSchedulers } = require('../src/services/session-scheduler');

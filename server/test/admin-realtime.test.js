@@ -6,7 +6,7 @@ const { createRealtimePublisher } = require('../src/controllers/admin-realtime')
 const { createAdminAccountAccess } = require('../src/controllers/admin-account-access');
 
 for (const event of ['status:update', 'log:new', 'account-log:new']) {
-  test(`${event} rechecks account access for each recipient after subscribe`, () => {
+  test(`${event} rechecks recipient identity and room after subscribe`, () => {
     const rooms = new Map();
     const sockets = new Map();
     const io = { sockets: { adapter: { rooms }, sockets } };
@@ -47,14 +47,14 @@ for (const event of ['status:update', 'log:new', 'account-log:new']) {
     switched.data.accountId = 'b';
     lost.failed = true;
     publish('a', event, 2);
-    assert.deepEqual(user.entries, [1]);
+    assert.deepEqual(user.entries, [1, 2]);
     assert.deepEqual(expired.entries, [1]);
     assert.deepEqual(switched.entries, [1]);
     assert.deepEqual(other.entries, []);
     assert.deepEqual(lost.entries, [1]);
     assert.deepEqual(owner.entries, [1, 2]);
     assert.equal(switched.data.accountId, 'b');
-    assert.equal(rooms.get('account:a').has('1'), false);
+    assert.equal(rooms.get('account:a').has('1'), true);
     assert.equal(rooms.get('account:a').has('2'), false);
   });
 }

@@ -58,7 +58,6 @@ test('真实前端收集器只上传点击类别和随机关联号，不收集�
   const events = JSON.parse(f.sent[0].config.body).events;
   assert.deepEqual(events, [{ kind: 'click', page: 'friends', target: 'button', trace }]);
   assert.doesNotMatch(f.sent[0].config.body, /private-name|test-session|token|password/);
-  assert.equal(f.sent[0].config.headers['x-admin-token'], 'test-session');
   f.advance(5001);
   assert.equal(f.feedback.currentFeedbackTrace(), '');
 });
@@ -120,7 +119,7 @@ test('background panel deferrals do not toast repeatedly; manual actions and une
   assert.equal(warnings.at(-1), '服务器错误 500 fixture');
 });
 
-test('上报失败不递归或重试风暴，后续交互重送；登出后不收集', async () => {
+test('上报失败不递归或重试风暴，后续交互重送', async () => {
   const f = fixture();
   f.feedback.installDailyFeedback();
   f.fail();
@@ -132,8 +131,7 @@ test('上报失败不递归或重试风暴，后续交互重送；登出后不�
   await f.feedback.flushFeedback();
   assert.equal(f.sent.length, 2);
   assert.equal(JSON.parse(f.sent[1].config.body).events.length, 2);
-  f.storage.clear();
   f.click();
   await f.feedback.flushFeedback();
-  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent.length, 3);
 });

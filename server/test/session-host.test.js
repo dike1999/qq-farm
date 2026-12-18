@@ -1,6 +1,6 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const crypto = require('node:crypto');
-const prefix = path.resolve(os.tmpdir(), 'session-host-test-'); assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir()); const prefix = path.resolve(tempRoot, 'session-host-test-'); assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = temporary;
 const { startSessionHost } = require('../src/runtime/session-host'); const { SessionRpcClient } = require('../src/runtime/session-rpc');
 const { pathsFor, secureDirectory, processStarttime } = require('../src/runtime/session-registry');
@@ -31,8 +31,9 @@ async function fixture(name) {
     close: async () => { for (const client of clients) client.close(); await host.close(); } };
 }
 const target = { runtimeRoot: '/synthetic/accepted', commit: 'synthetic-business', sourceFingerprint: 'synthetic-content' };
+const linuxOnly = process.platform === 'linux' ? false : 'persistent sessions require Linux /proc';
 
-test('real private socket authenticates, adopts and updates one business while retaining its connection', async () => {
+test('real private socket authenticates, adopts and updates one business while retaining its connection', { skip: linuxOnly }, async () => {
   const f = await fixture('adoption');
   try {
     const first = await f.connect(); await f.claim(first, 'manager-one');
@@ -46,7 +47,7 @@ test('real private socket authenticates, adopts and updates one business while r
   } finally { await f.close(); }
 });
 
-test('old and new management API IDs cannot receive each other\'s late response', async () => {
+test('old and new management API IDs cannot receive each other\'s late response', { skip: linuxOnly }, async () => {
   const f = await fixture('api-ownership');
   try {
     const first = await f.connect(); const oldResponses = []; first.on('event', value => { if (value.message?.type === 'api_response') oldResponses.push(value.message); });
@@ -63,7 +64,7 @@ test('old and new management API IDs cannot receive each other\'s late response'
   } finally { await f.close(); }
 });
 
-test('an invalid capability cannot read account state; authenticated revocation closes the actual session once', async () => {
+test('an invalid capability cannot read account state; authenticated revocation closes the actual session once', { skip: linuxOnly }, async () => {
   const f = await fixture('revocation');
   try {
     await assert.rejects(f.connect({ ...f.host.descriptor, capability: crypto.randomBytes(32).toString('hex') }), { code: 'SESSION_AUTHENTICATION_FAILED' });

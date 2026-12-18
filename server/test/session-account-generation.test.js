@@ -1,7 +1,7 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
-const prefix = path.resolve(os.tmpdir(), 'session-account-generation-'); assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir()); const prefix = path.resolve(tempRoot, 'session-account-generation-'); assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = temporary;
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const store = require('../src/models/store'); const { bindingIdentity } = require('../src/runtime/session-registry');

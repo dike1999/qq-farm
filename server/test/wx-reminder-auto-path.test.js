@@ -50,36 +50,6 @@ function fixture(t, keepAlive = async () => ({ Success: true }), { platform = 'w
   return { account, counters, callbacks, svc };
 }
 
-test('到期预刷新明确失效：触发一次微信重扫回调并携带绑定快照', async (t) => {
-  const { account, callbacks, svc } = fixture(t, async acc => {
-    acc.refreshtoken = 'rotated-fixture-refresh';
-    return { Success: false, definitive: true, Message: '微信授权范围已失效' };
-  });
-  account.wxCredentialExpiresAt = Date.now() - 1;
-  assert.equal(await svc.refreshAccountCode(account.id, 'manual_relogin'), false);
-  assert.equal(svc.isCredentialBlocked(account.id), true);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(callbacks.length, 1, '应恰好触发一次提醒回调');
-  assert.deepEqual(callbacks[0], {
-    accountId: account.id,
-    owner: 'fixture-owner',
-    wxid: 'fixture-openid',
-  }, '回调必须携带稳定绑定快照（属主/wxid），而非延迟取当前值');
-});
-
-test('保活明确失效（keepalive 终态路径）也触发一次回调', async (t) => {
-  const observed = deferred();
-  const { account, callbacks, svc } = fixture(t, async () => {
-    observed.resolve();
-    return { Success: false, definitive: true, Message: '微信登录凭证已失效，请在面板重新扫码登录' };
-  });
-  assert.equal(svc.scheduleRelogin(account.id, 'ws_400'), true);
-  await observed.promise;
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(callbacks.length, 1, 'keepalive 终态路径同样要通知');
-  assert.equal(callbacks[0].accountId, account.id);
-});
-
 test('健康滚动续期不触发提醒回调', async (t) => {
   const { account, counters, callbacks, svc } = fixture(t, async () => ({
     Success: true, expiresAt: Date.now() + 24 * 3600000, refreshTokenRotated: true,

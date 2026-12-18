@@ -255,7 +255,7 @@ test('pinecone icon is the reviewed client snapshot PNG with publication-safe me
     sourceGrade: 'reviewed_public_client_snapshot',
     repositoryAlias,
     sourceCommit,
-    sourcePath: 'server/src/gameConfig/seed_images_named/seed_images/1008.png',
+      sourcePath: 'core/src/gameConfig/seed_images_named/seed_images/1008.png',
     gitBlob: 'e45bd3c90c878f6dd218fdf9bf91157a5126203a',
     sha256,
     width: 100,

@@ -1,7 +1,8 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
-const prefix = path.resolve(os.tmpdir(), 'session-packet-equivalence-');
-assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir());
+const prefix = path.resolve(tempRoot, 'session-packet-equivalence-');
+assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = path.join(temporary, 'isolated-state');
 const { createSessionBusinessRuntime } = require('../src/runtime/session-business-runtime');
 const { loadProto, types } = require('./fixtures/milk-tea-proto');
@@ -46,7 +47,7 @@ parentPort.on('message',m=>{if(m.kind!=='business_control')return;const task=(as
  return true;})();task.then(value=>({value}),error=>({error})).then(result=>parentPort.postMessage({kind:'business_reply',id:m.id,body:encode(result)}));});
 parentPort.postMessage({kind:'business_boot'});
 `, { mode: 0o600 });
-test.after(() => { assert.equal(path.dirname(temporary), path.resolve(os.tmpdir())); fs.rmSync(temporary, { recursive: true, force: true }); });
+test.after(() => { assert.equal(path.dirname(temporary), tempRoot); fs.rmSync(temporary, { recursive: true, force: true }); });
 
 async function probe(mode, scenario) {
   let sequence = 1; let connectionEpoch = 1;

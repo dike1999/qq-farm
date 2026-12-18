@@ -9,7 +9,7 @@ const { EventEmitter } = require('node:events');
 
 // 独立数据目录与合成身份：必须在首次加载业务模块之前设置。
 const FIXTURE_PREFIX = 'task-claim-dedup-fixture-';
-const prefix = path.resolve(os.tmpdir(), FIXTURE_PREFIX);
+const prefix = path.resolve(fs.realpathSync(os.tmpdir()), FIXTURE_PREFIX);
 assert.equal(path.dirname(prefix), fs.realpathSync(os.tmpdir()));
 const dataDir = fs.mkdtempSync(prefix);
 process.env.FARM_DATA_DIR = dataDir;

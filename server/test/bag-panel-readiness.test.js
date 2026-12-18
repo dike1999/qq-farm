@@ -27,7 +27,7 @@ const { registerAdminBagRoutes } = require('../src/controllers/admin-bag-routes'
 const { createAdminRouteHelpers } = require('../src/controllers/admin-route-helpers');
 const { createFeedbackMiddleware } = require('../src/controllers/admin-feedback-routes');
 
-const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'server', 'worker.js'), 'utf8');
+const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'worker.js'), 'utf8');
 
 // Worker 就绪闸门的固定本地拒绝：断言逐字一致（精确白名单的配对基础）
 const PANEL_NOT_READY_ERROR = '账号未就绪（未登录或连接未打开），请稍后重试';

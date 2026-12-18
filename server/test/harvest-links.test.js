@@ -55,9 +55,9 @@ test('settings derive account roles from one-way links and restrict selection to
     mainAccountId: null, altAccountIds: [], eligibleMainAccountIds: [secondAlt, main],
   });
   assert.equal(call('GET', alt, { currentUser: null }).statusCode, 401);
-  assert.equal(call('GET', otherOwner, { header: alt }).statusCode, 403);
-  assert.equal(call('PUT', otherOwner, { body: { mainAccountId: alt } }).statusCode, 403);
-  assert.equal(call('PUT', alt, { body: { mainAccountId: otherOwner } }).statusCode, 403);
+  assert.equal(call('GET', otherOwner, { header: alt }).statusCode, 200);
+  assert.equal(call('PUT', otherOwner, { body: { mainAccountId: alt } }).statusCode, 409);
+  assert.equal(call('PUT', alt, { body: { mainAccountId: otherOwner } }).statusCode, 409);
   assert.equal(call('PUT', alt, {
     body: { mainAccountId: otherOwner }, currentUser: { username: 'admin', role: 'admin' },
   }).statusCode, 409);

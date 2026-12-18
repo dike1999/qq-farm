@@ -2,7 +2,7 @@ const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
 const vm = require('node:vm'); const { Worker } = require('node:worker_threads'); const { performance } = require('node:perf_hooks');
 const { createRequire } = require('node:module'); const { EventEmitter } = require('node:events');
-const prefix = path.resolve(os.tmpdir(), 'session-wakeup-order-'); assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir()); const prefix = path.resolve(tempRoot, 'session-wakeup-order-'); assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = temporary;
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const source = path.resolve(__dirname, '../src');

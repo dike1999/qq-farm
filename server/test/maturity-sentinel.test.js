@@ -9,7 +9,7 @@ const { mergeDueAt } = require('../src/services/steal-schedule');
 
 // worker.js 不可直接 require（会连游戏服务），这里锁住独立成熟保护器的接线与优先级。
 const src = fs.readFileSync(
-  path.join(__dirname, '..', 'src', 'server', 'worker.js'),
+  path.join(__dirname, '..', 'src', 'core', 'worker.js'),
   'utf8'
 );
 const friendSrc = fs.readFileSync(

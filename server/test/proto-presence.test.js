@@ -5,8 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test, before, after } = require('node:test');
 
-const prefix = path.resolve(os.tmpdir(), 'qq-farm-proto-presence-');
-assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir());
+const prefix = path.resolve(tempRoot, 'qq-farm-proto-presence-');
+assert.equal(path.dirname(prefix), tempRoot);
 const dataDir = fs.mkdtempSync(prefix);
 process.env.FARM_DATA_DIR = dataDir;
 const proto = require('../src/utils/proto');

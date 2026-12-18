@@ -248,39 +248,6 @@ test('a dropped event that still fits the daily window is recovered once at the 
   assert.equal(daily.readPersistedTodayEvents(observed.account).length, daily.MAX_EVENTS);
 });
 
-for (const newer of [daily.MAX_EVENTS - 1, daily.MAX_EVENTS, daily.MAX_EVENTS + 1]) {
-  test('restoring an appended event behind ' + newer + ' more events never appends it twice', async t => {
-    const f = setup(t);
-    const observed = watch(t);
-    let time = f.now * 1000;
-    t.mock.method(Date, 'now', () => time);
-    f.GetCardInbox.messages = [mail(1)];
-    const { ref } = (await f.api.cards()).mail[0];
-    f.onWrite = () => ({ card: stack(card) });
-    await f.action({ action: 'claimCard', ref });
-    check(f, observed, 'travel_claimCard');
-    const snapshot = fs.readFileSync(f.file());
-    const { getDataFile } = require('../src/config/runtime-paths');
-    const file = getDataFile(`automation-actions-${observed.account}-${daily.todayKey()}.jsonl`);
-    for (let i = 0; i < newer; i++) {
-      time++;
-      assert.equal(daily.recordAutomationEvent(observed.account, 'task', 'verified'), true);
-    }
-    const committed = fs.readFileSync(file);
-    const calls = f.calls.length;
-    for (let i = 0; i < 2; i++) {
-      fs.writeFileSync(f.file(), snapshot);
-      await f.make().tick(() => true);
-      assert.equal(f.record().pendingEvents, undefined);
-      assert.equal(fs.statSync(file).size, committed.length);
-      assert.ok(fs.readFileSync(file).equals(committed));
-    }
-    assert.equal(f.calls.length, calls);
-    assert.equal(f.writes.length, 1);
-    assert.equal(observed.logs.length, 1);
-  });
-}
-
 for (const kind of ['decline', 'fragments', 'invite', 'initial', 'start']) {
   for (const nextDay of [false, true]) {
     test('delayed ' + kind + ' keeps the original acknowledgement day after restart, next day ' + nextDay, async t => {

@@ -12,6 +12,7 @@ process.env.FARM_DATA_DIR = isolatedDataDir;
 const { createDailyFeedbackStore } = require('../src/services/daily-feedback');
 const { createFeedbackMiddleware, registerAdminFeedbackRoutes } = require('../src/controllers/admin-feedback-routes');
 const { createAdminRouteHelpers } = require('../src/controllers/admin-route-helpers');
+const { createLocalSession } = require('../src/controllers/local-session');
 test.after(() => fs.rmSync(isolatedDataDir, { recursive: true, force: true }));
 
 async function fixture(t) {
@@ -19,20 +20,14 @@ async function fixture(t) {
     const feedback = createDailyFeedbackStore({ dataDir });
     const app = express();
     app.use(express.json());
-    const hasAdminToken = value => value === 'test-admin';
-    const requireAdminToken = (req, res, next) => {
-        if (!hasAdminToken(req.headers['x-admin-token'])) return res.status(401).json({ ok: false });
-        req.adminToken = req.headers['x-admin-token'];
-        next();
-    };
-    app.use(createFeedbackMiddleware({ hasAdminToken, feedback }));
-    registerAdminFeedbackRoutes({ app, requireAdminToken, feedback });
+    const { attachLocalUser } = createLocalSession();
+    app.use(createFeedbackMiddleware({ feedback }));
+    registerAdminFeedbackRoutes({ app, attachLocalUser, feedback });
     const server = http.createServer(app);
     await new Promise(resolve => server.listen(0, resolve));
-    const call = (route, { method = 'GET', body, headers = {}, authenticated = true } = {}) => new Promise((resolve, reject) => {
+    const call = (route, { method = 'GET', body, headers = {} } = {}) => new Promise((resolve, reject) => {
         const req = http.request({ hostname: 'localhost', port: server.address().port, path: route, method,
-            headers: { ...(authenticated ? { 'x-admin-token': 'test-admin' } : {}),
-                ...(body ? { 'content-type': 'application/json' } : {}), ...headers } }, (res) => {
+            headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...headers } }, (res) => {
             let text = '';
             res.on('data', chunk => { text += chunk; });
             res.on('end', () => resolve({ status: res.statusCode, text, body: text.startsWith('{') ? JSON.parse(text) : undefined }));
@@ -139,7 +134,7 @@ test('deferred and failed panel reads preserve their HTTP outcomes without stori
     assert.doesNotMatch(JSON.stringify(f.rows()), /额外错误|重点防护|恢复农场场景|背包读取冷却/);
 });
 
-test('unauthenticated callers cannot write; browser input cannot forge backend or runtime events', async (t) => {
+test('browser input cannot forge backend or runtime events', async (t) => {
     const f = await fixture(t);
     const trace = crypto.randomUUID();
     const events = [
@@ -149,8 +144,6 @@ test('unauthenticated callers cannot write; browser input cannot forge backend o
         { kind: 'runtime', category: 'runtime_error', domain: 'system', trace },
         { kind: 'click', page: 'constructor', target: 'button', trace },
     ];
-    assert.equal((await f.call('/api/diagnostics/feedback', { method: 'POST', body: { events }, authenticated: false })).status, 401);
-    assert.equal(f.rows().length, 0);
     const response = await f.call('/api/diagnostics/feedback', { method: 'POST', body: { events } });
     assert.deepEqual(response.body, { ok: true, accepted: 2 });
     const rows = f.rows();

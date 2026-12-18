@@ -1,7 +1,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const vm = require('node:vm');
-const prefix = path.resolve(os.tmpdir(), 'quiet-policy-fixture-'); assert.equal(path.dirname(prefix), fs.realpathSync(os.tmpdir()));
+const prefix = path.resolve(fs.realpathSync(os.tmpdir()), 'quiet-policy-fixture-'); assert.equal(path.dirname(prefix), fs.realpathSync(os.tmpdir()));
 const data = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = data; process.env.FARM_ACCOUNT_ID = 'synthetic-quiet-policy';
 after(() => fs.rmSync(data, { recursive: true, force: true }));
 const store = require('../src/models/store'); const idle = require('../src/utils/idle-protection');

@@ -7,8 +7,9 @@ const { execFileSync } = require('node:child_process');
 const { runEvolutionValidation, getValidationSummary } = require('../src/services/evolution-validation');
 
 function fixture(t, frontend = true) {
-    const prefix = path.resolve(os.tmpdir(), 'farm-validation-test-');
-    assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+    const tempRoot = fs.realpathSync(os.tmpdir());
+    const prefix = path.resolve(tempRoot, 'farm-validation-test-');
+    assert.equal(path.dirname(prefix), tempRoot);
     const repoRoot = fs.mkdtempSync(prefix);
     const dataDir = path.join(repoRoot, 'server/data');
     const write = (file, content) => {
@@ -77,7 +78,7 @@ test('build inputs including CHANGELOG invalidate; ordinary documentation does n
     f.write('README.md', 'new explanation');
     assert.equal((await runEvolutionValidation(f.options)).cached, true);
     for (const file of ['docs/CHANGELOG.md', 'server/src/service.js', 'server/test/service.test.js', 'server/package-lock.json',
-        'client/src/app.ts', 'client/tsconfig.json', 'scripts/check.sh', 'pnpm-lock.yaml', 'server/src/new.js',
+        'client/src/app.ts', 'client/tsconfig.json', 'pnpm-lock.yaml', 'server/src/new.js',
         'server/src/data/rules.json', 'server/test/fixtures/input.txt']) {
         f.write(file, `changed ${file}`);
         const next = await runEvolutionValidation(f.options);

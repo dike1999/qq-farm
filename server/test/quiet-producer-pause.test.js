@@ -1,7 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { EventEmitter } = require('node:events');
-const prefix = path.resolve(os.tmpdir(), 'quiet-producer-fixture-'); assert.equal(path.dirname(prefix), fs.realpathSync(os.tmpdir()));
+const prefix = path.resolve(fs.realpathSync(os.tmpdir()), 'quiet-producer-fixture-'); assert.equal(path.dirname(prefix), fs.realpathSync(os.tmpdir()));
 const data = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = data; process.env.FARM_ACCOUNT_ID = 'synthetic-quiet-producer';
 after(() => fs.rmSync(data, { recursive: true, force: true }));
 const { loadProto, types } = require('../src/utils/proto'); before(loadProto);

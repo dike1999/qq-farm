@@ -117,7 +117,7 @@ test('future calendar reward items: isolated real codecs and exact assets', asyn
         assert.deepEqual(matching[0], { itemId: row.id, file, assetName: row.asset, kind: 'seed',
           sourceGrade: 'reviewed_public_client_snapshot', repositoryAlias: 'public-reference-2',
           sourceCommit: '6ac7a3d7930018058d201af86beea8de6a9f8507',
-          sourcePath: `server/src/gameConfig/seed_images_named/seed_images/${row.id}.png`,
+          sourcePath: `core/src/gameConfig/seed_images_named/seed_images/${row.id}.png`,
           gitBlob: row.blob, sha256: row.sha, width: 100, height: 100 });
         const bytes = fs.readFileSync(path.join(base, 'seed_images_named', file));
         assert.equal(sha(bytes), row.sha);
@@ -136,7 +136,7 @@ test('future calendar reward items: isolated real codecs and exact assets', asyn
       assert.equal(winter.sourceCommit, '1cef35dfe062bbfe83ad4c8a7014b36f5c795bb2');
       assert.deepEqual(winter.configSources, sources.reviewedPasturePlantMapping.configSources);
       const seed = targets[0];
-      const archive = 'server/src/gameConfig/seed_images_named/seed_images';
+      const archive = 'core/src/gameConfig/seed_images_named/seed_images';
       const sourceCommit = '6ac7a3d7930018058d201af86beea8de6a9f8507';
       assert.deepEqual(winter.sharedFruitImage, {
         itemId: 46038, seedItemId: seed.id, assetName: seed.asset, iconRes: null, bundleName: null,

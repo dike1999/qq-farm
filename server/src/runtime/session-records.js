@@ -52,8 +52,8 @@ function pathsFor(dataDir, accountId) {
   const key = hash(accountId).slice(0, 24);
   const directory = path.join(path.resolve(dataDir), 'persistent-sessions');
   const tag = `qfs-${hash(`${process.getuid?.() || 0}:${path.resolve(dataDir)}`).slice(0, 20)}`;
-  let socketRoot = path.join(os.tmpdir(), tag);
-  if (Buffer.byteLength(path.join(socketRoot, `${key}.sock`)) > 100) socketRoot = path.join('/tmp', tag);
+  let socketRoot = path.join(fs.realpathSync(os.tmpdir()), tag);
+  if (Buffer.byteLength(path.join(socketRoot, `${key}.sock`)) > 100) socketRoot = path.join(fs.realpathSync('/tmp'), tag);
   return { directory, socketRoot, descriptor: path.join(directory, `${key}.json`),
     lock: path.join(directory, `${key}.lock`), socketPath: path.join(socketRoot, `${key}.sock`) };
 }

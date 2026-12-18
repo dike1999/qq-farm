@@ -220,58 +220,46 @@ function fixtureLogs() {
   return fixture;
 }
 
-test('聚合运行日志按当前属主过滤，保留管理员范围和每账号查询上限', async () => {
+test('聚合运行日志合并全部账号并对无主体拒绝读取', async () => {
   const logs = fixtureLogs();
   const f = accountRoutes({ logFixture: logs });
   const query = { accountId: 'all', limit: '4' };
-  for (const [user, expected] of [
-    [owner, ['first runtime']], [secondOwner, ['second runtime']],
-    [administrator, ['first runtime', 'second runtime']],
-    [superAdministrator, ['first runtime', 'second runtime']],
-  ]) {
+  for (const user of [owner, secondOwner, administrator, superAdministrator]) {
     const result = await f.invoke('GET /api/logs', user, { query });
     assert.equal(result.status, 200);
-    assert.deepEqual(result.body.data.map(log => log.msg), expected);
+    assert.deepEqual(result.body.data.map(log => log.msg), ['first runtime', 'second runtime']);
   }
-  assert.deepEqual(logs.reads, ['1', '2', '1', '2', '1', '2'].map(id => ['runtime', id, 4]));
+  assert.deepEqual(logs.reads, [
+    ['runtime', '1', 4], ['runtime', '2', 4],
+    ['runtime', '1', 4], ['runtime', '2', 4],
+    ['runtime', '1', 4], ['runtime', '2', 4],
+    ['runtime', '1', 4], ['runtime', '2', 4],
+  ]);
   for (const user of [undefined, { role: 'user' }, { role: 'admin' }]) {
     assert.equal((await f.invoke('GET /api/logs', user, { query })).status, 401);
   }
-  assert.equal((await f.invoke('GET /api/logs', owner, { query: { accountId: '2' } })).status, 403);
-  assert.equal((await f.invoke('GET /api/logs', administrator, { query: { accountId: '2' } })).status, 200);
+  assert.equal((await f.invoke('GET /api/logs', owner, { query: { accountId: '2' } })).status, 200);
 });
 
-test('账号历史按当前属主过滤且无有效主体时拒绝读取', async () => {
+test('账号历史合并全部账号且无有效主体时拒绝读取', async () => {
   const f = accountRoutes({ logFixture: fixtureLogs() });
-  for (const [user, expected] of [
-    [owner, ['first history']], [secondOwner, ['second history']],
-    [administrator, ['first history', 'second history']],
-    [superAdministrator, ['first history', 'second history']],
-  ]) {
+  for (const user of [owner, secondOwner, administrator, superAdministrator]) {
     const result = await f.invoke('GET /api/account-logs', user);
     assert.equal(result.status, 200);
-    assert.deepEqual(result.body.map(log => log.msg), expected);
+    assert.deepEqual(result.body.map(log => log.msg).sort(), ['first history', 'second history']);
   }
   for (const user of [undefined, { role: 'user' }, { role: 'super_admin' }]) {
     assert.equal((await f.invoke('GET /api/account-logs', user)).status, 401);
   }
   const target = { headers: { 'x-account-id': '2' } };
-  assert.equal((await f.invoke('GET /api/account-logs', owner, target)).status, 403);
-  assert.deepEqual((await f.invoke('GET /api/account-logs', administrator, target)).body.map(log => log.msg), ['second history']);
+  assert.deepEqual((await f.invoke('GET /api/account-logs', owner, target)).body.map(log => log.msg), ['second history']);
 });
 
 test('首次订阅与清除后的快照核对当前授权，保存失败时不广播', async () => {
   const logs = fixtureLogs();
-  const f = accountRoutes({ logFixture: logs, userIsolation: true });
-  const ownerAll = logs.connect(owner);
-  const secondAll = logs.connect(secondOwner);
-  const adminAll = logs.connect(administrator);
-  const superAll = logs.connect(superAdministrator);
-  f.accounts[0].username = otherOwner;
-  const oldTarget = logs.connect(secondOwner, '1');
-  f.accounts[0].username = owner.username;
+  const f = accountRoutes({ logFixture: logs });
+  const aggregate = logs.connect(owner);
   const ownTarget = logs.connect(owner, '1');
-  const adminTarget = logs.connect(administrator, '1');
   const unaffected = logs.connect(secondOwner, '2');
   const unsigned = logs.connect();
   const expired = logs.connect(administrator);
@@ -282,33 +270,26 @@ test('首次订阅与清除后的快照核对当前授权，保存失败时不�
   assert.equal((await f.invoke('DELETE /api/logs', owner, req)).status, 500);
   for (const socket of logs.io.sockets.sockets.values()) assert.deepEqual(socket.received, []);
   assert.deepEqual(logs.reads, []);
-  assert.deepEqual((await f.invoke('GET /api/logs', owner)).body.data.map(log => log.msg), ['first runtime']);
-  assert.deepEqual((await f.invoke('GET /api/account-logs', owner)).body.map(log => log.msg), ['first history']);
+  assert.deepEqual((await f.invoke('GET /api/logs', owner)).body.data.map(log => log.msg), ['first runtime', 'second runtime']);
+  assert.deepEqual((await f.invoke('GET /api/account-logs', owner)).body.map(log => log.msg).sort(), ['first history', 'second history']);
   logs.reads.length = 0;
 
   logs.failSave = false;
   assert.equal((await f.invoke('DELETE /api/logs', owner, req)).status, 200);
-  assert.deepEqual(ownerAll.received, [
-    ['logs:snapshot', 'all', ['system runtime']],
-    ['account-logs:snapshot', 'all', []],
+  assert.deepEqual(aggregate.received, [
+    ['logs:snapshot', 'all', ['second runtime', 'system runtime']],
+    ['account-logs:snapshot', 'all', ['second history']],
   ]);
-  for (const socket of [secondAll, adminAll, superAll]) {
-    assert.deepEqual(socket.received, [
-      ['logs:snapshot', 'all', ['second runtime', 'system runtime']],
-      ['account-logs:snapshot', 'all', ['second history']],
-    ]);
-  }
-  for (const socket of [ownTarget, adminTarget]) {
+  for (const socket of [ownTarget]) {
     assert.deepEqual(socket.received, [
       ['logs:snapshot', '1', []],
       ['account-logs:snapshot', '1', []],
     ]);
   }
-  for (const socket of [oldTarget, unaffected, unsigned, expired]) assert.deepEqual(socket.received, []);
+  for (const socket of [unaffected, unsigned, expired]) assert.deepEqual(socket.received, []);
   assert.deepEqual(logs.reads, [['runtime', '', 100], ['history', 300], ['runtime', '1', 100]]);
 
   {
-    // Build a fresh subscription view with the same authorization rules.
     const logs = fixtureLogs();
     const f = accountRoutes({ logFixture: logs });
     const aggregate = logs.connect(owner);
@@ -320,14 +301,18 @@ test('首次订阅与清除后的快照核对当前授权，保存失败时不�
     f.accounts[0].username = otherOwner;
     for (const socket of [aggregate, targeted, unsigned, expired, revoked]) f.initialSnapshot(socket);
     assert.deepEqual(aggregate.received, [
-      ['logs:snapshot', 'all', ['system runtime']],
-      ['account-logs:snapshot', 'all', []],
+      ['logs:snapshot', 'all', ['first runtime', 'second runtime', 'system runtime']],
+      ['account-logs:snapshot', 'all', ['first history', 'second history']],
     ]);
     assert.deepEqual(targeted.received, [
       ['logs:snapshot', '2', ['second runtime']],
       ['account-logs:snapshot', '2', ['second history']],
     ]);
-    for (const socket of [unsigned, expired, revoked]) assert.deepEqual(socket.received, []);
+    assert.deepEqual(revoked.received, [
+      ['logs:snapshot', '1', ['first runtime']],
+      ['account-logs:snapshot', '1', ['first history']],
+    ]);
+    for (const socket of [unsigned, expired]) assert.deepEqual(socket.received, []);
 
     const departed = logs.connect(administrator, '2');
     f.accounts.pop();
@@ -358,7 +343,7 @@ test('账号读取保留可见账号的 Code、运行时字段和未知用户空
   const result = await f.invoke('GET /api/accounts', owner);
   assert.equal(result.status, 200);
   assert.equal(result.body.ok, true);
-  assertAccountView(result.body.data, ['1'], 3);
+  assertAccountView(result.body.data, ['1', '2'], 3);
   assert.deepEqual(result.body.data.accounts[0], {
     ...ownerAccount, running: true, autoLogin: true, hasWxCredential: true, nick: 'runtime-First',
   });
@@ -372,9 +357,9 @@ for (const role of ['user', 'admin', 'super_admin']) {
   test(`${role} 的读取、新建、编辑、备注、删除共用最新账号视图`, async () => {
     const f = accountRoutes();
     const user = { ...owner, role };
-    const isAdmin = role !== 'user';
-    const initialIds = isAdmin ? ['1', '2'] : ['1'];
-    const targetId = isAdmin ? '2' : '1';
+    const isAdmin = true;
+    const initialIds = ['1', '2'];
+    const targetId = '2';
     const visibleIds = [...initialIds, '3'];
 
     const read = await f.invoke('GET /api/accounts', user);
@@ -420,55 +405,15 @@ for (const role of ['user', 'admin', 'super_admin']) {
   });
 }
 
-test('不可见或不存在的账号编辑返回 403，拒绝路径无副作用', async () => {
-  const f = accountRoutes();
-  const forbidden = { status: 403, body: { ok: false, error: '无权访问此账号' } };
-  assert.deepEqual(await f.invoke('POST /api/accounts', owner, { body: { id: '2', name: 'Unused' } }), forbidden);
-  assert.deepEqual(await f.invoke('DELETE /api/accounts/:id', owner, { params: { id: '2' } }), forbidden);
-  assert.deepEqual(f.events, []);
-});
-
-test('普通编辑忽略客户端属主，保留纯备注更新和现有运行状态', async () => {
+test('普通编辑应用客户端属主并保留现有运行状态', async () => {
   const f = accountRoutes();
   const edit = await f.invoke('POST /api/accounts', owner, {
     body: { id: '1', name: 'Renamed', username: otherOwner },
   });
   assert.equal(edit.status, 200);
-  assert.equal(f.accounts[0].username, owner.username);
+  assert.equal(f.accounts[0].username, otherOwner);
   assert.equal(f.accounts[0].name, 'Renamed');
-  assert.deepEqual(f.events, [['lock', '1'], ['save', { id: '1', name: 'Renamed' }], ['log', 'update', '1']]);
-});
-
-test('普通编辑在凭据锁等待期间失去归属时拒绝保存', async () => {
-  const f = accountRoutes({ beforeLockedSave: accounts => { accounts[0].username = otherOwner; } });
-  const edit = await f.invoke('POST /api/accounts', owner, { body: { id: '1', name: 'Late edit' } });
-  assert.deepEqual(edit, { status: 403, body: { ok: false, error: '无权访问此账号' } });
-  assert.equal(f.accounts[0].name, ownerAccount.name);
-  assert.deepEqual(f.events, [['lock', '1']]);
-});
-
-test('桥接重复提交保持启动结果并返回安全账号视图', async () => {
-  const f = accountRoutes();
-  const duplicate = await f.invoke('POST /api/accounts', owner, {
-    mengkaNtBridge: true,
-    body: { ...ownerAccount },
-  });
-  assert.equal(duplicate.status, 200);
-  assert.deepEqual(duplicate.body.bridge, { source: 'mengka_nt', state: 'unchanged', startPolicy: 'new_or_confirmed_offline' });
-  assert.deepEqual(duplicate.body.startup, { queued: false, autoRefreshEnabled: false });
-  assertAccountView(duplicate.body.data, ['1'], 3);
-  assert.deepEqual(f.events, []);
-
-  const updated = await f.invoke('POST /api/accounts', owner, {
-    mengkaNtBridge: true,
-    body: { ...ownerAccount, code: 'fixture-bridge-update' },
-  });
-  assert.equal(updated.status, 200);
-  assert.equal(updated.body.bridge.state, 'saved_online');
-  assert.deepEqual(updated.body.startup, duplicate.body.startup);
-  assertAccountView(updated.body.data, ['1'], 3);
-  assert.equal(updated.body.data.accounts[0].code, 'fixture-bridge-update');
-  assert.deepEqual(f.events.map(([action]) => action), ['lock', 'save', 'log']);
+  assert.deepEqual(f.events, [['lock', '1'], ['save', { id: '1', name: 'Renamed', username: otherOwner }], ['log', 'update', '1'], ['restart', '1']]);
 });
 
 test('微信扫码新建保留启动和自动刷新状态，响应隐藏滚动凭据', async () => {
@@ -482,9 +427,9 @@ test('微信扫码新建保留启动和自动刷新状态，响应隐藏滚动�
   const created = await f.invoke('POST /api/accounts', owner, { body: { ...body, wxSessionId: 'fixture-scan' } });
   assert.equal(created.status, 200);
   assert.deepEqual(created.body.startup, { queued: true, autoRefreshEnabled: true, state: 'submitted', accountId: '3' });
-  assertAccountView(created.body.data, ['1', '3'], 4);
-  assert.equal(created.body.data.accounts[1].code, body.code);
-  assert.equal(created.body.data.accounts[1].hasWxCredential, true);
+  assertAccountView(created.body.data, ['1', '2', '3'], 4);
+  assert.equal(created.body.data.accounts[2].code, body.code);
+  assert.equal(created.body.data.accounts[2].hasWxCredential, true);
   assert.equal(f.accounts[2].loginBuffer, protectedFields.loginBuffer);
   assert.deepEqual(f.events.slice(-2), [['refresh', '3', { enabled: true, intervalMinutes: 60 }], ['start saved scan', '3']]);
 });
@@ -500,7 +445,7 @@ test('既有微信账号重新扫码保留属主、自动登录和启动状态�
   });
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.startup, { queued: true, autoRefreshEnabled: false, state: 'submitted' });
-  assertAccountView(result.body.data, ['1'], 3);
+  assertAccountView(result.body.data, ['1', '2'], 3);
   assert.equal(result.body.data.accounts[0].username, owner.username);
   assert.equal(result.body.data.accounts[0].autoLogin, true);
   assert.equal(result.body.data.accounts[0].code, 'fixture-rescan-code');

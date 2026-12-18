@@ -5,8 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const prefix = path.resolve(os.tmpdir(), 'wx-update-session-safety-');
-assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir());
+const prefix = path.resolve(tempRoot, 'wx-update-session-safety-');
+assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix);
 process.env.FARM_DATA_DIR = path.join(temporary, 'data');
 const { WxLoginService } = require('../src/services/wx-login/service');

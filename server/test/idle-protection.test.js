@@ -23,7 +23,7 @@ const store = require('../src/models/store');
 afterEach(() => { protection.setIdleProtectionUntil(0); assert.deepEqual(fingerprint(), original); });
 after(() => {
   try { assert.deepEqual(fingerprint(), original); }
-  finally { assert.equal(path.dirname(fixture), os.tmpdir()); fs.rmSync(fixture, { recursive: true, force: true }); }
+  finally { assert.equal(path.dirname(fixture), fs.realpathSync(os.tmpdir())); fs.rmSync(fixture, { recursive: true, force: true }); }
 });
 
 function actualFunction(relative, name) {

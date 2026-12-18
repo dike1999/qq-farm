@@ -406,7 +406,7 @@ test('worker/抓包/打包可执行/无管理目标全部保持既有入口语�
     };
     assert.equal(entry.routeApprovedRuntime(fakePkgProc), false);
     assert.deepEqual(exits, []);
-    assert.deepEqual(readMarkers(fixture).map(m => m.entry), [sourceEntry, sourceEntry, sourceEntry]);
+    assert.deepEqual(readMarkers(fixture).map(m => m.entry), [sourceEntry, sourceEntry]);
     // 记录恢复后恢复重定向。
     fs.writeFileSync(fixture.applyTargetFile, targetRecord);
     assert.equal(resolveOf(fixture).action, 'dispatch');

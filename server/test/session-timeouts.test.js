@@ -1,7 +1,7 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const crypto = require('node:crypto');
 const vm = require('node:vm'); const { createRequire } = require('node:module');
-const prefix = path.resolve(os.tmpdir(), 'session-long-handoff-'); assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir()); const prefix = path.resolve(tempRoot, 'session-long-handoff-'); assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = temporary;
 const { startSessionHost } = require('../src/runtime/session-host');
 const registry = require('../src/runtime/session-registry');
@@ -17,7 +17,7 @@ function load(relative, additions, overrides = {}, globals = {}) {
   return module.exports;
 }
 
-test('actual socket/proxy adoption outlasts legal drain and prepare; fast status cannot hide a short helper window', { timeout: 10000 }, async () => {
+test('actual socket/proxy adoption outlasts legal drain and prepare; fast status cannot hide a short helper window', { timeout: 10000, skip: process.platform === 'linux' ? false : 'persistent sessions require Linux /proc' }, async () => {
   const dataDir = path.resolve(temporary, 'slow-business'); assert.ok(dataDir.startsWith(temporary + path.sep)); registry.secureDirectory(dataDir);
   const account = { id: 'synthetic-long-drain', platform: 'wx', sessionGeneration: crypto.randomUUID() };
   const paths = registry.pathsFor(dataDir, account.id); registry.secureDirectory(paths.directory); registry.secureDirectory(paths.socketRoot); roots.add(paths.socketRoot);

@@ -36,7 +36,7 @@ test('non-VIP is a known terminal daily result, not an unknown retry target', ()
 });
 
 test('worker startup consults persisted daily state without forcing completed RPCs', () => {
-  const worker = fs.readFileSync(path.join(__dirname, '..', 'src', 'server', 'worker.js'), 'utf8');
+  const worker = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'worker.js'), 'utf8');
   assert.match(worker, /runDailyRoutineStep\('email_rewards'/);
   assert.match(worker, /runDailyRoutineStep\('vip_daily_gift'/);
   assert.match(worker, /withPersistedDone\('mall_free_gifts'/);

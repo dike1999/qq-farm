@@ -19,7 +19,7 @@ function fingerprint() {
 const before = fingerprint();
 after(() => {
   try { assert.deepEqual(fingerprint(), before); }
-  finally { assert.equal(path.dirname(fixture), os.tmpdir()); fs.rmSync(fixture, { recursive: true, force: true }); }
+  finally { assert.equal(path.dirname(fixture), fs.realpathSync(os.tmpdir())); fs.rmSync(fixture, { recursive: true, force: true }); }
 });
 function loadExisting(relative, name, context) {
   const text = fs.readFileSync(path.join(sourceRoot, relative), 'utf8');

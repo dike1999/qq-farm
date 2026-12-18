@@ -22,7 +22,7 @@ const { createScheduler } = require('../src/services/scheduler');
 const { createWorkerManager } = require('../src/runtime/worker-manager');
 const { registerAdminMysteryShopRoutes } = require('../src/controllers/admin-mystery-shop-routes');
 
-const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'server', 'worker.js'), 'utf8');
+const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'worker.js'), 'utf8');
 
 /**
  * 最小可控时钟：商人服务与面板缓存只依赖 Date.now()，直接补丁比

@@ -442,7 +442,7 @@ test('shared interceptor late dispatched failure cannot toast in another account
 });
 
 
-test('consumer errors retain timeout diagnostics and auth recovery; ordinary callers still toast', async () => {
+test('consumer errors retain timeout diagnostics; ordinary callers still toast', async () => {
   const f = sharedErrorFixture();
   f.api.defaults.adapter = async config => { throw new f.axios.AxiosError('late timeout', 'ECONNABORTED', config, {}); };
   await f.run();
@@ -455,8 +455,8 @@ test('consumer errors retain timeout diagnostics and auth recovery; ordinary cal
   f.api.defaults.adapter = async config => { throw new f.axios.AxiosError('expired', 'ERR_BAD_RESPONSE', config, {},
     { status: 401, statusText: 'Unauthorized', data: {}, headers: {}, config }); };
   await assert.rejects(f.api.get('/api/lands', { errorFeedback: 'consumer' }));
-  assert.match(f.toasts.at(-1), /登录已过期/);
-  assert.match(window.location.href, /login/);
+  assert.equal(f.toasts.length, 1);
+  assert.doesNotMatch(window.location.href, /login/);
   assert.equal(f.failures.length, 2);
 });
 

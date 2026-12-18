@@ -13,7 +13,7 @@ async function createSessionBusinessRuntime(options) {
       ownHarvestSaleFence: options.ownHarvestSaleFence },
     env: { ...process.env, FARM_SESSION_ROLE: 'business', FARM_SESSION_BUSINESS: '1',
       FARM_ACCOUNT_ID: String(options.facts.host.accountId), FARM_SESSION_EPOCH: options.epoch },
-    execArgv: process.execArgv.filter(value => !value.startsWith('--inspect')),
+    execArgv: [],
   });
   const waiting = new Map(); let sequence = 0; let dead = false; let failure; let expectedTermination = false;
   const reportFailure = createSessionFailureReporter({ epoch: options.epoch });

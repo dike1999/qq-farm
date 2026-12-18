@@ -42,7 +42,7 @@ function layoutComponent() {
         }),
     }).default;
 }
-function node(tag, text = '') { return { tag, text, children: [], parent: null }; }
+function node(tag, text = '') { return { tag, text, children: [], parent: null, getRootNode() { return this; } }; }
 function detach(child) {
     if (!child.parent) return;
     const siblings = child.parent.children;

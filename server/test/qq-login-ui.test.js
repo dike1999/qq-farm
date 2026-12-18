@@ -70,7 +70,7 @@ function harness({ modal = true, enabled = true, editData, show = true } = {}) {
   const load = file => {
     if (cache.has(file)) return cache.get(file);
     let source = fs.readFileSync(file, 'utf8');
-    if (file.endsWith('AccountModal.vue')) source = source.replace('</script>', '\ndefineExpose({ activeTab, form, submitManual, close })\n</script>');
+    if (file.endsWith('AccountModal.vue')) source = source.replace('</script>', '\ndefineExpose({ activeTab, close })\n</script>');
     const { descriptor } = compiler.parse(source, { filename: file });
     const script = compiler.compileScript(descriptor, { id: path.basename(file), inlineTemplate: true, templateOptions: { compilerOptions: { hoistStatic: false } } }).content;
     const code = ts.transpileModule(script, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext } }).outputText;
@@ -80,7 +80,11 @@ function harness({ modal = true, enabled = true, editData, show = true } = {}) {
       if (name === '@/api') return { __esModule: true, default: api };
       if (name === '@vueuse/core') return { useIntervalFn: () => ({ pause() {}, resume() {} }) };
       if (name === '@/stores/toast') return { useToastStore: () => ({ info() {} }) };
-      if (name === '@/stores/wx-login') return { useWxLoginStore: () => ({ config: {}, resetState() {} }) };
+      if (name === '@/stores/wx-login') return { useWxLoginStore: () => ({
+        config: {}, resetState() {}, canRetryFarmCode: () => false, checkLogin: async () => ({}),
+        errorMessage: '', getFarmCode: async () => ({}), getQRCode: async () => ({}), isLoading: false,
+        qrCode: '', qrCreatedAt: 0, status: '', statusMessage: '', uuid: '', waitingForPhone: false, wxid: '',
+      }) };
       if (name === '@/utils/gateway-url') return { parseManualLoginInput: value => ({ code: value }) };
       if (name === '@/components/QqLoginPanel.vue') return { __esModule: true, default: load(files[0]) };
       if (name === '@/components/ui/BaseButton.vue') return button;
@@ -109,22 +113,22 @@ function harness({ modal = true, enabled = true, editData, show = true } = {}) {
   };
   live.add(h); return h;
 }
-test('real QQ modal mounts config only; explicit scan, serialized poll and explicit Code fill manual form without saving', async t => {
+test('real QQ modal mounts config only; explicit scan, serialized poll and explicit Code click saves the account', async t => {
   const h = harness({ editData: { id: 'synthetic-target', name: 'existing-name', platform: 'qq', qq: 'synthetic-identity' } }); t.after(h.unmount); await flush();
   assert.ok(h.button('QQ扫码')); assert.equal(h.count('config'), 1); assert.equal(h.count('create'), 0); assert.equal(h.count('code'), 0);
   await h.click('获取QQ二维码'); assert.equal(h.count('create'), 1); assert.equal(h.count('status'), 0);
   await h.advance(1999); assert.equal(h.count('status'), 0); await h.advance(1); assert.equal(h.count('status'), 1);
   assert.equal(h.count('code'), 0); assert.ok(h.button('获取农场登录码'));
-  await h.click('获取农场登录码'); assert.equal(h.count('code'), 1); assert.equal(h.instance().activeTab, 'manual');
-  assert.equal(h.instance().form.code, 'fixture-code'); assert.equal(h.instance().form.platform, 'qq'); assert.equal(h.instance().form.name, 'existing-name');
   assert.ok(!h.calls.some(c => c.url === '/api/accounts'));
+  await h.click('获取农场登录码'); assert.equal(h.count('code'), 1); assert.equal(h.instance().activeTab, 'qq');
   assert.equal(h.calls.find(c => c.url.endsWith('/code')).config.timeout, 100000);
-  await h.instance().submitManual(); await flush();
+  await flush();
   const save = h.calls.find(c => c.url === '/api/accounts'); assert.ok(save); assert.equal(save.body.id, 'synthetic-target'); assert.equal(save.body.code, 'fixture-code');
+  assert.equal(save.body.platform, 'qq'); assert.equal(save.body.loginType, 'qq_qr'); assert.equal(h.saved.length, 1);
 });
 test('QQ tab is unavailable in wx edit and disabled gateway shows a reason without create requests', async t => {
   const wx = harness({ editData: { id: 'synthetic-wx', platform: 'wx' } }); t.after(wx.unmount); await flush();
-  assert.equal(wx.button('QQ扫码'), undefined); assert.equal(wx.count('config'), 0); assert.equal(wx.instance().activeTab, 'manual');
+  assert.equal(wx.button('QQ扫码'), undefined); assert.equal(wx.count('config'), 0); assert.equal(wx.instance().activeTab, 'wx');
   const disabled = harness({ modal: false, enabled: false }); t.after(disabled.unmount); await flush();
   assert.match(disabled.text(), /未启用/); assert.equal(disabled.button('获取QQ二维码').props.disabled, true); assert.equal(disabled.count('create'), 0);
 });
@@ -141,7 +145,7 @@ test('switching tab aborts an in-flight create; late local ID is cancelled and r
   const h = harness(); t.after(h.unmount); await flush(); const pending = deferred();
   h.respond(url => url.endsWith('/create') ? pending.promise : { cancelled: true }); await h.click('获取QQ二维码');
   const signal = h.calls.find(c => c.url.endsWith('/create')).config.signal;
-  await h.click('手动填码'); assert.equal(signal.aborted, true);
+  await h.click('微信扫码'); assert.equal(signal.aborted, true);
   pending.resolve({ taskId: 'late-local', status: 'waiting_scan', qrImage: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZVQAAAAASUVORK5CYII=', expiresAt: 1120000 }); await flush();
   assert.equal(h.calls.filter(c => c.url.endsWith('/cancel') && c.body.taskId === 'late-local').length, 1);
   await h.click('QQ扫码'); assert.equal(h.count('create'), 1); assert.equal(find(h.tree, n => n.tag === 'img'), undefined);
@@ -151,9 +155,9 @@ test('late Code after modal close or tab change cannot emit or fill a reopened f
     const h = harness(); t.after(h.unmount); await flush(); await h.click('获取QQ二维码'); await h.advance(2000);
     const pending = deferred(); h.respond(url => url.endsWith('/code') ? pending.promise : { cancelled: true }); await h.click('获取农场登录码');
     assert.equal(h.count('code'), 1); const signal = h.calls.find(c => c.url.endsWith('/code')).config.signal;
-    if (close) { h.props.show = false; await flush(); h.props.show = true; await flush(); } else { await h.click('手动填码'); await h.click('QQ扫码'); }
+    if (close) { h.props.show = false; await flush(); h.props.show = true; await flush(); } else { await h.click('微信扫码'); await h.click('QQ扫码'); }
     assert.equal(signal.aborted, true); pending.resolve({ code: 'obsolete-code', nickname: 'obsolete-name' }); await flush();
-    assert.equal(h.instance().form.code, ''); assert.equal(h.count('code'), 1); assert.ok(!h.calls.some(c => c.url === '/api/accounts'));
+    assert.equal(h.saved.length, 0); assert.equal(h.count('code'), 1); assert.ok(!h.calls.some(c => c.url === '/api/accounts'));
   }
 });
 test('changing edit target unmounts the original QQ task and never applies its late Code', async t => {
@@ -162,7 +166,7 @@ test('changing edit target unmounts the original QQ task and never applies its l
   const pending = deferred(); h.respond(url => url.endsWith('/code') ? pending.promise : { cancelled: true });
   await h.click('获取农场登录码'); h.props.editData = { id: 'target-b', platform: 'qq', name: 'next' }; await flush();
   pending.resolve({ code: 'wrong-target-code' }); await flush();
-  assert.equal(h.instance().form.code, ''); assert.equal(h.instance().activeTab, 'qq');
+  assert.equal(h.saved.length, 0); assert.equal(h.instance().activeTab, 'qq');
   assert.equal(h.count('config'), 2); assert.ok(!h.calls.some(c => c.url === '/api/accounts'));
 });
 test('ordinary and rejected failures have bounded feedback; cancelled false and unknown Code block retries', async t => {
@@ -185,93 +189,27 @@ test('create failure and status ordinary failure do not automatically repeat or 
   }
 });
 
-test('browser session changes without unmount discard late create/status/Code and stop the old flow', async t => {
-  for (const stage of ['create', 'status', 'code']) {
-    const h = harness(); t.after(h.unmount); await flush();
-    if (stage !== 'create') await h.click('获取QQ二维码');
-    if (stage === 'code') await h.advance(2000);
-    const pending = deferred(); h.respond(url => url.endsWith(`/${stage}`) ? pending.promise : { cancelled: true });
-    if (stage === 'create') await h.click('获取QQ二维码');
-    else if (stage === 'status') await h.advance(2000);
-    else await h.click('获取农场登录码');
-    h.changeSession('fixture-session-b');
-    pending.resolve(stage === 'code' ? { code: 'wrong-session-code' } : { taskId: 'local-1', status: 'waiting_scan', qrImage: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZVQAAAAASUVORK5CYII=', expiresAt: 1120000 });
-    await flush();
-    assert.equal(h.instance().form.code, '');
-    assert.equal(find(h.tree, n => n.tag === 'img'), undefined);
-    const attempts = h.calls.length; await h.advance(200000); assert.equal(h.calls.length, attempts);
-  }
+test('a failed QQ account save keeps the modal open and reports the error', async t => {
+  const h = harness({ editData: { id: 'target-a', platform: 'qq', name: 'original' } }); t.after(h.unmount); await flush();
+  await h.click('获取QQ二维码'); await h.advance(2000);
+  h.respond(url => url.endsWith('/code') ? { code: 'fixture-code', nickname: 'fixture-nickname' }
+    : url === '/api/accounts' ? { ok: false, error: 'save rejected' } : { cancelled: true });
+  await h.click('获取农场登录码'); await flush();
+  assert.equal(h.saved.length, 0);
+  assert.match(h.text(), /保存失败: save rejected/);
 });
 
-test('session replacement before Axios dispatch makes zero create requests', async t => {
-  const h = harness({ modal: false }); t.after(h.unmount); await flush();
-  h.beforeDispatch(() => h.changeSession('fixture-session-b'));
-  await h.click('获取QQ二维码');
-  assert.equal(h.count('create'), 0); assert.equal(h.ready.length, 0);
-});
-
-test('QQ Code handoff stays bound through explicit manual-save dispatch and response', async t => {
-  for (const change of ['session', 'target', 'dispatch', 'late']) {
-    const h = harness({ editData: { id: 'target-a', platform: 'qq', name: 'original' } }); t.after(h.unmount);
-    await flush(); await h.click('获取QQ二维码'); await h.advance(2000); await h.click('获取农场登录码');
-    assert.equal(h.instance().activeTab, 'manual'); assert.equal(h.instance().form.code, 'fixture-code');
-    if (change === 'session') h.changeSession('fixture-session-b');
-    if (change === 'target') { h.props.editData = { id: 'target-b', platform: 'qq', name: 'next' }; await flush(); }
-    if (change === 'dispatch') h.beforeDispatch(() => h.changeSession('fixture-session-b'));
-    const pending = deferred(); if (change === 'late') h.respond(url => url === '/api/accounts' ? pending.promise : { cancelled: true });
-    const work = h.instance().submitManual(); await flush();
-    if (change === 'late') { assert.equal(h.calls.filter(c => c.url === '/api/accounts').length, 1); h.changeSession('fixture-session-b'); pending.resolve({}); }
-    await work; await flush();
-    assert.equal(h.saved.length, 0, change);
-    assert.equal(h.instance().form.code, '', change);
-    assert.equal(h.instance().form.name, '', change);
-    if (change !== 'late') assert.equal(h.calls.filter(c => c.url === '/api/accounts').length, 0, change);
-  }
-});
-
-test('a completed old manual save cannot emit success or clear the next QQ handoff after modal reentry', async t => {
-  const h = harness(); t.after(h.unmount); await flush();
-  await h.click('获取QQ二维码'); await h.advance(2000); await h.click('获取农场登录码');
-  const pending = deferred(); h.respond(url => url === '/api/accounts' ? pending.promise : { cancelled: true });
-  const oldSave = h.instance().submitManual(); await flush();
-  h.props.show = false; await flush(); h.props.show = true; await flush();
-  h.resetResponse(); await h.click('获取QQ二维码'); await h.advance(2000); await h.click('获取农场登录码');
-  pending.resolve({}); await oldSave; await flush();
-  assert.equal(h.saved.length, 0); assert.equal(h.instance().form.code, 'fixture-code');
+test('an account save that resolves after the modal closes cannot emit saved', async t => {
+  const h = harness({ editData: { id: 'target-a', platform: 'qq', name: 'original' } }); t.after(h.unmount); await flush();
+  await h.click('获取QQ二维码'); await h.advance(2000);
+  const pending = deferred();
+  h.respond(url => url === '/api/accounts' ? pending.promise
+    : url.endsWith('/code') ? { code: 'fixture-code', nickname: 'fixture-nickname' } : { cancelled: true });
+  await h.click('获取农场登录码'); await flush();
   assert.equal(h.calls.filter(c => c.url === '/api/accounts').length, 1);
+  h.props.show = false; await flush();
+  pending.resolve({ ok: true, data: { accounts: [] } }); await flush();
+  assert.equal(h.saved.length, 0);
+  assert.equal(h.text().includes('保存失败'), false);
 });
 
-test('actual API response interceptor cannot clear a replacement session on an old QQ-save 401', async t => {
-  const h = harness(); t.after(h.unmount); await flush();
-  await h.click('获取QQ二维码'); await h.advance(2000); await h.click('获取农场登录码');
-  const pending = deferred(); h.respond(() => pending.promise);
-  const saving = h.instance().submitManual(); await flush();
-  const requestConfig = h.calls.find(c => c.url === '/api/accounts').config;
-  const arrived = deferred(), respond = deferred();
-  const server = http.createServer(async (req, res) => {
-    for await (const _ of req) { /* drain only this synthetic request */ }
-    arrived.resolve(); await respond.promise;
-    res.writeHead(401, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: 'expired fixture' }));
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
-  const location = { pathname: '/settings', search: '', href: '' };
-  const source = ts.transpileModule(fs.readFileSync(path.join(web, 'src/api/index.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext } }).outputText;
-  const mod = { exports: {} }, tokenRef = { get value() { return h.session(); }, set value(value) { h.changeSession(value); } };
-  vm.compileFunction(source, ['require', 'module', 'exports', 'window'])(name => {
-    if (name === 'axios') return require(path.join(web, 'node_modules/axios'));
-    if (name === '@vueuse/core') return { useStorage: key => key === 'admin_token' ? tokenRef : { value: '' } };
-    if (name === '@/stores/toast') return { useToastStore: () => ({ error() {}, warning() {} }) };
-    if (name === '@/utils/daily-feedback') return { currentFeedbackTrace: () => '', recordClientFailure() {} };
-    if (name === '@/utils/request-diagnostics') return { requestOperation: () => 'fixture-save' };
-    if (name === '@/utils/safe-redirect') return { resolveSafeRedirect: () => '/settings' };
-    throw new Error(`unexpected API import ${name}`);
-  }, mod, mod.exports, { location });
-  const api = mod.exports.default;
-  api.defaults.baseURL = ['http:', '', `127.0.0.1:${server.address().port}`].join('/');
-  const actual = api.post('/api/accounts', { code: 'fixture-code' }, { ...requestConfig, proxy: false }).catch(error => error.response);
-  await arrived.promise; h.changeSession('fixture-session-b'); respond.resolve();
-  const response = await actual; pending.resolve(response.data); await saving; await flush();
-  assert.equal(h.session(), 'fixture-session-b'); assert.equal(location.href, '');
-  assert.equal(h.saved.length, 0); assert.equal(h.instance().form.code, '');
-});

@@ -172,7 +172,7 @@ test('资源登记与 PNG 字节一致：4 张专属图 sourcePath/gitBlob/sha25
     assert.equal(row.file, file); assert.equal(row.assetName, assetName); assert.equal(row.kind, kind);
     assert.equal(row.sourceGrade, 'reviewed_public_client_snapshot'); assert.equal(row.repositoryAlias, 'public-reference-2');
     assert.equal(row.sourceCommit, '5e7c027115ede6fc835bb69d7ad9a081a84c4133');
-    assert.equal(row.sourcePath, `server/src/gameConfig/seed_images_named/seed_images/${id}.png`);
+    assert.equal(row.sourcePath, `core/src/gameConfig/seed_images_named/seed_images/${id}.png`);
     const bytes = fs.readFileSync(pngPath);
     assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), row.sha256, `${id} PNG 字节必须与登记 sha256 一致`);
     assert.equal(crypto.createHash('sha1').update(Buffer.from(`blob ${bytes.length}\0`)).update(bytes).digest('hex'), row.gitBlob, `${id} PNG 必须与登记 Git blob 一致`);

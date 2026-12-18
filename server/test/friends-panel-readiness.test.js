@@ -24,7 +24,7 @@ const vm = require('node:vm');
 //    隔离旧代在途结果，两种完成顺序都不污染新缓存；底层 getAllFriends
 //    （核心巡查/到点偷菜路径）保持独立不进缓存。
 
-const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'server', 'worker.js'), 'utf8');
+const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'worker.js'), 'utf8');
 const orchestratorSrc = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'services', 'friend-orchestrator.js'), 'utf8');
 

@@ -43,7 +43,7 @@ test.after(async () => {
   fs.rmSync(work, { recursive: true, force: true });
 });
 
-test('real host consumes bootstrap before slow initialization and expiry cannot publish a late stale descriptor', async () => {
+test('real host consumes bootstrap before slow initialization and expiry cannot publish a late stale descriptor', { skip: process.platform === 'linux' ? false : 'persistent sessions require Linux /proc' }, async () => {
   for (const mode of ['normal', 'slow', 'expired', 'failure']) {
     const dataDir = path.resolve(work, mode); assert.ok(dataDir.startsWith(work + path.sep)); fs.mkdirSync(dataDir, { mode: 0o700 });
     const account = { id: `synthetic-${mode}`, platform: 'wx', autoLogin: true, sessionGeneration: 'synthetic-session', credentialGeneration: 'synthetic-grant' };

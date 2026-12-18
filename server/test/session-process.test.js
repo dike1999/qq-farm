@@ -1,8 +1,9 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
-const prefix = path.resolve(os.tmpdir(), 'session-flock-process-');
-assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir());
+const prefix = path.resolve(tempRoot, 'session-flock-process-');
+assert.equal(path.dirname(prefix), tempRoot);
 const fixture = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = path.join(fixture, 'isolated-test-data');
 const sourceRoot = path.resolve(__dirname, '../..');
 const publish = require('../src/services/evolution-publish');
@@ -23,11 +24,11 @@ function copySources(directory) {
 }
 const git = args => execFileSync('git', args, { cwd: fixture, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 test.after(() => {
-  assert.equal(path.dirname(fixture), path.resolve(os.tmpdir()));
+  assert.equal(path.dirname(fixture), tempRoot);
   fs.rmSync(fixture, { recursive: true, force: true });
 });
 
-test('real admitted host holds a lifetime flock and is adopted after manager disconnect without a second initialization', { timeout: 60000 }, async () => {
+test('real admitted host holds a lifetime flock and is adopted after manager disconnect without a second initialization', { timeout: 60000, skip: process.platform === 'linux' ? false : 'persistent sessions require Linux /proc' }, async () => {
   copySources('server/src');
   write('.gitignore', 'tmp/\nserver/data/\nserver/node_modules\nisolated-test-data/\nremote.git/\n');
   write('server/client.js', '// Synthetic management entry. No network or game login.\n');

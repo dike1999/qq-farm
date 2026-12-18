@@ -372,7 +372,7 @@ function dashboardHarness() {
     });
     const filename = path.join(root, 'client/src/views/Dashboard.vue');
     const source = fs.readFileSync(filename, 'utf8')
-        .replace('</script>', '\ndefineExpose({ reloginFromHome, rescanFromHome, onAccountSaved, showReloginModal, dailyEvents, dailyEventCategory, visibleDailyEvents, events, displayName, watchlistRipe, filter })\n</script>');
+        .replace('</script>', '\ndefineExpose({ reloginFromHome, rescanFromHome, onAccountSaved, showReloginModal, showForceReloginConfirm, dailyEvents, dailyEventCategory, visibleDailyEvents, events, displayName, watchlistRipe, filter })\n</script>');
     const { descriptor } = compiler.parse(source, { filename });
     const code = compiler.compileScript(descriptor, { id: 'wx-dashboard-test' }).content;
     const stub = { __esModule: true, default: {} };
@@ -386,6 +386,7 @@ function dashboardHarness() {
         } },
         '@/components/ui/BaseButton.vue': stub, '@/components/ui/BaseInput.vue': stub,
         '@/components/ui/BaseSelect.vue': stub, '@/components/AccountDialog': stub,
+        '@/components/ConfirmModal.vue': stub,
         '@/components/overview/FarmHeader.vue': stub, '@/components/overview/RequestProfile.vue': stub,
         '@/components/overview/ResourceBalances.vue': stub, '@/components/CheckCountdowns.vue': stub, '@/components/DailyEarnings.vue': stub,
         '@/utils/duration': evaluate(fs.readFileSync(path.join(root, 'client/src/utils/duration.ts'), 'utf8'), {}),
@@ -448,17 +449,20 @@ test('重新登录保留在线连接：真实 Dashboard 区分接管成功、待
         await dash.reloginFromHome(); await Promise.resolve(); await Promise.resolve();
         assert.equal(dash.showReloginModal, false); assert.equal(h.toasts.at(-1)[0], 'success');
         h.setFetchAccountsError(null);
-        for (const responder of [async () => ({ ok: false, needScan: false, recoveryPending: true, error: '原连接在线，等待接管' }),
+        h.setResponder(async () => ({ ok: false, needScan: false, recoveryPending: true, error: '原连接在线，等待接管' }));
+        await dash.reloginFromHome();
+        assert.equal(dash.showForceReloginConfirm, true);
+        dash.showForceReloginConfirm = false;
+        for (const responder of [
             async () => { throw Object.assign(new Error('synthetic pending'), { response: { data: { needScan: false, error: '原连接在线，等待接管' } } }); },
             async () => { throw new Error('synthetic network error'); }]) {
             h.setResponder(responder); await dash.reloginFromHome();
             assert.equal(dash.showReloginModal, false); assert.equal(h.toasts.at(-1)[0], 'error');
         }
         h.setResponder(async () => ({ ok: false, needScan: true }));
-        await dash.reloginFromHome(); assert.equal(dash.showReloginModal, true);
-        dash.showReloginModal = false;
+        await dash.reloginFromHome(); assert.equal(dash.showReloginModal, false);
         h.setResponder(async () => { throw Object.assign(new Error('synthetic rescan required'), { response: { data: { needScan: true } } }); });
-        await dash.reloginFromHome(); assert.equal(dash.showReloginModal, true);
+        await dash.reloginFromHome(); assert.equal(dash.showReloginModal, false);
     } finally { h.app.unmount(); }
 });
 
@@ -526,7 +530,7 @@ test('autoAdd 关闭且无目标账号时保留旧手动路径', async () => {
         await vue.nextTick(); const poll = h.intervals[0].callback(); await vue.nextTick();
         h.pendingCode.resolve({ success: true, code: 'fixture-manual-code' }); await poll;
         assert.equal(h.saves.length, 0);
-        assert.equal(h.instance().activeTab, 'manual');
+        assert.equal(h.instance().activeTab, 'wx');
     } finally { h.app.unmount(); }
 });
 
@@ -834,37 +838,14 @@ for (const change of ['target', 'reopen', 'unmount']) {
     });
 }
 
-test('扫码能力按需读取，切换面板会话立即撤销二维码与旧配置读取', async () => {
-    const oldConfig = deferred();
-    const h = storeHarness(init => init.headers['x-admin-token'] === panelSession('a') ? oldConfig.promise
-        : Promise.resolve(response({ ok: true, config: { autoAddAccount: false, apiBase: 'ignore-me' } })));
+test('扫码能力按需读取并收敛配置白名单', async () => {
+    const h = storeHarness(() => Promise.resolve(response({ ok: true, config: { autoAddAccount: false, apiBase: 'ignore-me' } })));
     assert.equal(h.configs.length, 0);
-    const old = h.store.getQRCode();
-    assert.equal(h.configs.length, 1);
-    const first = h.calls.at(-1);
-    assert.equal(first.token, panelSession('a'));
-    h.user.token = panelSession('b');
-    assert.equal(first.signal.aborted, true);
-    assert.equal(h.configs[0].signal.aborted, true);
-    assert.equal(h.store.status, 'idle');
     await ready(h, 'fresh');
-    assert.equal(h.calls.at(-1).token, panelSession('b'));
-    assert.equal(h.configs.length, 2);
+    assert.equal(h.configs.length, 1);
     assert.equal(h.store.config.autoAddAccount, false);
     assert.equal(Object.hasOwn(h.store.config, 'apiBase'), false);
-    oldConfig.resolve(response({ ok: true, config: { autoAddAccount: true } }));
-    first.resolve(qr('expired'));
-    assert.equal(await old, false);
     assert.equal(h.store.uuid, 'fresh');
-    assert.equal(h.store.config.autoAddAccount, false);
-    const check = h.store.checkLogin();
-    h.user.token = '';
-    assert.equal(h.calls.at(-1).signal.aborted, true);
-    h.calls.at(-1).resolve(response({ code: 0, data: { wxid: 'old' } }));
-    assert.equal((await check).success, false);
-    assert.equal(h.store.wxid, '');
-    assert.equal(h.store.uuid, '');
-    assert.equal(h.store.qrCode, null);
 });
 
 test('配置读取失败时不自动新增账号，空的二维码不能进入扫码轮询', async () => {

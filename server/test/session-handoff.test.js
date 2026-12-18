@@ -1,8 +1,9 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
 const vm = require('node:vm'); const { EventEmitter } = require('node:events'); const { createRequire } = require('node:module');
-const prefix = path.resolve(os.tmpdir(), 'session-handoff-failure-');
-assert.equal(path.dirname(prefix), path.resolve(os.tmpdir()));
+const tempRoot = fs.realpathSync(os.tmpdir());
+const prefix = path.resolve(tempRoot, 'session-handoff-failure-');
+assert.equal(path.dirname(prefix), tempRoot);
 const temporary = fs.mkdtempSync(prefix); process.env.FARM_DATA_DIR = temporary;
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const registry = require('../src/runtime/session-registry');
@@ -19,6 +20,8 @@ function fixture() {
     blockedPid: request.oldPid, blockedStarttime: request.oldStartTicks });
   return { dataDir, request, begin, release: () => barrier.releaseSessionBarrier(dataDir, request.nonce) };
 }
+
+const linuxOnly = process.platform === 'linux' ? false : 'persistent sessions require Linux /proc';
 function vmModule(relative, overrides) {
   const filename = path.resolve(__dirname, '../src', relative); const native = createRequire(filename); const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, process, Buffer, Date, console,
@@ -26,7 +29,7 @@ function vmModule(relative, overrides) {
   return module.exports;
 }
 
-test('an empty persistent host set still validates its barrier; legacy coordinators need no barrier', async () => {
+test('an empty persistent host set still validates its barrier; legacy coordinators need no barrier', { skip: linuxOnly }, async () => {
   const f = fixture(); let validations = 0;
   const base = { getAccounts: () => ({ accounts: [] }), isAutoLogin: () => true, workers: {}, autoCodeRefresh: {} };
   const persistent = createWxRestartCoordinator({ ...base, preparePersistentSessions: async () => { f.begin(); return []; },
@@ -38,7 +41,7 @@ test('an empty persistent host set still validates its barrier; legacy coordinat
   assert.equal(prepared.ok, true); assert.equal(await legacy.validateWxRestart(prepared.handoff), true);
 });
 
-test('proof collection releases only its own barrier after read failure or cancellation', async () => {
+test('proof collection releases only its own barrier after read failure or cancellation', { skip: linuxOnly }, async () => {
   for (const cancelled of [false, true]) {
     const f = fixture(); let checks = 0;
     if (!cancelled) fs.writeFileSync(path.join(f.dataDir, 'accounts.json'), '{malformed');
@@ -51,7 +54,7 @@ test('proof collection releases only its own barrier after read failure or cance
   }
 });
 
-test('successful preparation transfers cleanup, while coordinator failure always releases it', async () => {
+test('successful preparation transfers cleanup, while coordinator failure always releases it', { skip: linuxOnly }, async () => {
   for (const success of [false, true]) {
     const f = fixture();
     const coordinator = createWxRestartCoordinator({ getAccounts: () => ({ accounts: [] }), isAutoLogin: () => true, workers: {}, autoCodeRefresh: {},
@@ -67,7 +70,7 @@ test('successful preparation transfers cleanup, while coordinator failure always
   }
 });
 
-test('zombie owner/blocked identities neither retain nor create a live barrier', () => {
+test('zombie owner/blocked identities neither retain nor create a live barrier', { skip: linuxOnly }, () => {
   const f = fixture(); f.begin(); let liveChecks = 0;
   const isolated = vmModule('runtime/session-handoff-barrier.js', { './session-records': { ...registry,
     processIsLive: () => { liveChecks++; return false; } } });
@@ -78,7 +81,7 @@ test('zombie owner/blocked identities neither retain nor create a live barrier',
   assert.ok(liveChecks >= 2); f.release();
 });
 
-test('a deleted account with a reaped or zombie host does not block final readiness', async () => {
+test('a deleted account with a reaped or zombie host does not block final readiness', { skip: linuxOnly }, async () => {
   const f = fixture();
   const observed = [];
   let alive = true;
